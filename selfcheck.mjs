@@ -19,8 +19,15 @@ const { readFileSync } = await import('node:fs');
 const dynamic = ['Accueil', 'Rechercher', 'Lire', 'Profil', 'Verset par verset', 'Texte continu', 'Serré', 'Normal', 'Aéré', 'Standard', 'Hanafite', 'Nuit', 'Jour', 'Auto',
   'Madd', 'Madd long', 'Ghunna', 'Ikhfa', 'Idgham', 'Iqlab', 'Qalqala', 'Muette', 'Méthode de calcul',
   'Officielle du pays (recommandé)', 'Turquie · Diyanet', 'Ligue islamique mondiale · 18°/17°', 'France · UOIF 12°', 'Umm al-Qura · La Mecque', 'Égypte', 'Maroc', 'Algérie', 'Tunisie', 'ISNA · Amérique du Nord',
-  ...new Set(RECITERS.map((r) => r.country))];
+  ...new Set(RECITERS.map((r) => r.country).filter(Boolean))];
 const missing = [...i18nKeys(readFileSync(new URL('./app.js', import.meta.url), 'utf8')), ...dynamic].filter((k) => !(k in EN));
 assert.deepEqual(missing, [], 'textes sans traduction anglaise');
 for (const [k, v] of Object.entries(EN)) assert.equal(k.split('{}').length, v.split('{}').length, `nombre de valeurs différent : ${k}`);
 console.log('ok : interface anglaise complète,', Object.keys(EN).length, 'textes');
+
+// Chaque récitateur a une source audio, et les sourates à fichiers propres existent (1 à 114).
+for (const r of RECITERS) {
+  assert.ok(r.folder || r.full || r.files, `pas d'audio : ${r.id}`);
+  if (r.files) assert.ok(Object.keys(r.files).every((k) => +k >= 1 && +k <= 114) && r.files[1], `fichiers invalides : ${r.id}`);
+}
+console.log('ok : chaque récitateur a une source audio');

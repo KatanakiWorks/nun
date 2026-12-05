@@ -123,14 +123,14 @@ h2.two { font-size: 28px; letter-spacing: -.9px; }
 .vlist li.on .vhead { color: var(--accent); }
 .vtext { display: block; width: 100%; text-align: right; border-radius: 14px; }
 .vtext .arv { display: block; margin: 8px 0 0; }
-.vtext .fr { display: block; margin: 6px 0 0; font-size: 16px; line-height: 1.5; color: var(--muted); text-align: left; }
+.vtext .fr { display: block; margin: 6px 0 0; font-size: calc(16px * var(--ts, 1)); line-height: 1.5; color: var(--muted); text-align: left; }
 .flash { animation: flash 1.8s ease; }
 @keyframes flash { 0%, 40% { background: var(--soft); } 100% { background: transparent; } }
 .flow { margin: 16px 0 0; text-align: justify; text-align-last: center; }
 .fv { display: inline; padding: 2px 3px; border-radius: 10px; font: inherit; line-height: inherit; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .fv.on { background: var(--soft); color: var(--accent); }
 .fn { font-family: 'Bricolage Grotesque', sans-serif; font-size: .42em; font-weight: 700; color: var(--accent); margin: 0 .25em; vertical-align: super; }
-.flow-fr { margin: 22px 0 0; font-size: 16px; line-height: 1.7; color: var(--muted); }
+.flow-fr { margin: 22px 0 0; font-size: calc(16px * var(--ts, 1)); line-height: 1.7; color: var(--muted); }
 .flow-fr b { color: var(--accent); font-size: 12px; }
 .pager { display: flex; justify-content: space-between; gap: 10px; margin-top: 26px; }
 
@@ -165,8 +165,8 @@ h2.two { font-size: 28px; letter-spacing: -.9px; }
 .btn-glass { height: 46px; padding: 0 16px; border-radius: 23px; background: rgba(255,255,255,.14); color: #fff; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .btn-glass svg { width: 16px; height: 16px; }
 .vsheet { background: linear-gradient(170deg, var(--tone) -40%, var(--side) 45%); }
-.vs-ar { margin: 12px 0 0; font-family: 'Amiri Quran', Amiri, serif; font-size: 26px; line-height: 1.9; text-align: right; }
-.vs-fr { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.vs-ar { margin: 12px 0 0; font-family: 'Amiri Quran', Amiri, serif; font-size: calc(26px * var(--ts, 1)); line-height: 1.9; text-align: right; }
+.vs-fr { margin: 6px 0 0; font-size: calc(15px * var(--ts, 1)); line-height: 1.5; color: var(--muted); }
 .vs-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
 .vs-grid button { min-height: 72px; border-radius: 18px; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; }
 .vs-grid button svg { width: 20px; height: 20px; color: var(--accent); }
@@ -234,8 +234,8 @@ h2.two { font-size: 28px; letter-spacing: -.9px; }
 .p-title h1 span { color: var(--dim); }
 .p-title p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
 .p-verse { min-height: 96px; display: flex; flex-direction: column; justify-content: center; gap: 4px; text-align: center; }
-.p-verse .arv { margin: 0; font-family: 'Amiri Quran', Amiri, serif; font-size: 23px; line-height: 1.9; }
-.p-verse .fr { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.p-verse .arv { margin: 0; font-family: 'Amiri Quran', Amiri, serif; font-size: calc(23px * var(--ts, 1)); line-height: 1.9; }
+.p-verse .fr { margin: 0; font-size: calc(14px * var(--ts, 1)); line-height: 1.45; color: var(--muted); }
 .scrub { height: 40px; padding: 0 14px; border-radius: 14px; background: var(--surface); display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .scrub .track { flex: 1; position: relative; height: 3px; border-radius: 2px; background: var(--track); cursor: pointer; }
 .scrub .track::before { content: ''; position: absolute; inset: -14px 0; }
@@ -322,8 +322,8 @@ h2.two { font-size: 28px; letter-spacing: -.9px; }
   .p-title h1 { font-size: 54px; letter-spacing: -2px; }
   .p-title h1 span { display: block; }
   .p-verse { text-align: right; }
-  .p-verse .arv { font-size: 38px; }
-  .p-verse .fr { font-size: 18px; text-align: left; }
+  .p-verse .arv { font-size: calc(38px * var(--ts, 1)); }
+  .p-verse .fr { font-size: calc(18px * var(--ts, 1)); text-align: left; }
   .transport button:not(.tside) { height: 76px; border-radius: 28px; }
   .transport .main { height: 88px; }
 }
@@ -404,8 +404,8 @@ html[data-rt] .mini .t small { color: var(--ink); opacity: .7; }
 .tune i { min-width: 22px; text-align: center; font-style: normal; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Phonétique */
-.vtext .ph, .p-verse .ph { display: block; margin: 6px 0 0; font-size: 15px; line-height: 1.5; font-style: italic; color: var(--ink); opacity: .78; text-align: left; }
-.p-verse .ph { text-align: center; font-size: 14px; }
+.vtext .ph, .p-verse .ph { display: block; margin: 6px 0 0; font-size: calc(15px * var(--ts, 1)); line-height: 1.5; font-style: italic; color: var(--ink); opacity: .78; text-align: left; }
+.p-verse .ph { text-align: center; font-size: calc(14px * var(--ts, 1)); }
 .flow-ph { font-style: italic; color: var(--ink); opacity: .78; }
 
 /* Tajwid en couleur (couleurs usuelles des mushafs tajwid, adaptées aux deux thèmes) */
@@ -433,3 +433,9 @@ details.credits summary { cursor: pointer; color: var(--ink); font-weight: 600; 
 /* Lecteur : favori, traduction et lecture du texte dans la barre du haut */
 #player .p-bar .glass-btn[aria-pressed="true"] { background: rgba(255,255,255,.9); color: #1a1410; }
 #player .p-bar .glass-btn[data-act="fav"][aria-pressed="true"] { background: rgba(0,0,0,.28); color: #ff8a8a; }
+
+/* Sourates non enregistrées par un récitateur */
+.list li.off .srow { opacity: .45; cursor: default; }
+/* Choix de la taille du texte dans Profil */
+.seg.sizes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.seg.sizes button { font-weight: 700; }

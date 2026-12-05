@@ -106,7 +106,7 @@ const leftLabel = (min) => (min >= 60 ? T`${Math.floor(min / 60)} h ${String(min
 if (prayerStale()) refreshPrayer();
 
 const FONTS = [["'Amiri Quran', Amiri, serif", 'Amiri'], ["'Scheherazade New', serif", 'Scheherazade'], ["'Noto Naskh Arabic', serif", 'Naskh']];
-const SIZES = [24, 28, 32, 36];
+const SIZES = [24, 28, 32, 36, 42, 48];
 const SPACING = [['Serré', 1.9], ['Normal', 2.25], ['Aéré', 2.6]];
 
 function applyTheme() {
@@ -115,6 +115,7 @@ function applyTheme() {
   const day = prayer && prayer.date === today() ? m >= toMin(pt('Fajr')) && m < toMin(pt('Maghrib')) : m >= 360 && m < 1080;
   const t = prefs.theme === 'auto' ? (day ? 'jour' : 'nuit') : prefs.theme;
   document.documentElement.dataset.theme = t;
+  document.documentElement.style.setProperty('--ts', prefs.size / 28); // la traduction et la phonétique suivent la taille choisie
   $('meta[name="theme-color"]').content = t === 'nuit' ? '#0b0b0d' : '#f3eee7';
 }
 
@@ -206,7 +207,12 @@ async function loadInto(k, u) {
   players[k].src = u;
 }
 // ---------- Audio en continu (cdn.mp3quran.net : une sourate = un fichier, avec l'horaire de chaque verset) ----------
-const fullUrl = (r, s) => `https://cdn.mp3quran.net/audio/${RBY[r].full}/${pad3(s)}.mp3`;
+const fullUrl = (r, s) => (RBY[r].files ? `https://archive.org/download/${encodeURI(RBY[r].files[s])}` : `https://cdn.mp3quran.net/audio/${RBY[r].full}/${pad3(s)}.mp3`);
+// Certains récitateurs n'ont pas enregistré tout le Coran.
+const hasSurah = (r, s) => !RBY[r].files || !!RBY[r].files[s];
+const surahCount = (r) => (RBY[r].files ? Object.keys(RBY[r].files).length : 114);
+// La sourate disponible la plus proche dans la direction dir (1 ou -1), ou 0 s'il n'y en a plus.
+function nextAvail(r, s, dir) { for (let k = s + dir; k >= 1 && k <= 114; k += dir) if (hasSurah(r, k)) return k; return 0; }
 const timingCache = new Map();
 // Début et fin de chaque verset, en secondes ; null si le récitateur n'a pas d'horaires ou s'ils ne collent pas au texte.
 function getTimings(r, s) {
@@ -223,7 +229,7 @@ function getTimings(r, s) {
   return timingCache.get(k).catch(() => null);
 }
 // whole : audio en continu, activé par défaut (nouveau nom, pour ne pas reprendre l'ancien « cont: false » enregistré).
-const contOn = (r) => prefs.whole && !!RBY[r].full;
+const contOn = (r) => (!!RBY[r].full || !!RBY[r].files) && (prefs.whole || !RBY[r].folder); // sans audio verset par verset, toujours en continu
 const dlKey = (r, s) => (contOn(r) ? `${r}:${s}:c` : `${r}:${s}`); // les deux formats audio se téléchargent séparément
 // La vitesse est remise à zéro à chaque changement de source : on la réapplique.
 const applyRate = () => players.forEach((p) => { p.defaultPlaybackRate = prefs.rate; p.playbackRate = prefs.rate; });
@@ -269,7 +275,9 @@ function pushRecent(r, s) {
 }
 
 function play(r, s, i = 0) {
-  st.r = RBY[r] ? r : prefs.reciter;
+  r = RBY[r] ? r : prefs.reciter;
+  if (!hasSurah(r, clampSurah(s))) return toast(T`Cette sourate n'est pas disponible pour ce récitateur.`);
+  st.r = r;
   st.s = clampSurah(s);
   pushRecent(st.r, st.s);
   st.i = Math.min(Math.max(0, i), VERSES[st.s - 1] - 1);
@@ -322,8 +330,8 @@ function skipSurah(dir) {
   if (!cur) return;
   if (!st.r) return play(cur.r, cur.s, cur.i);
   if (dir < 0 && (st.i > 0 || A().currentTime > 3)) return play(st.r, st.s, 0);
-  const s = st.s + dir;
-  if (s >= 1 && s <= 114) play(st.r, s);
+  const s = nextAvail(st.r, st.s, dir);
+  if (s) play(st.r, s);
 }
 function goAyah(i) {
   if (!st.r) return;
@@ -332,9 +340,8 @@ function goAyah(i) {
     if (i >= n && st.tm) { finishSurah(st.s); return nextSurah(); }
     if (st.tm) { A().currentTime = i < 0 ? 0 : st.tm[i].a; st.repLeft = st.rep; if (A().paused) A().play().catch(() => {}); return; }
     // Sans horaires de versets : précédent / suivant changent de sourate.
-    if (i > st.i) return st.s < 114 ? play(st.r, st.s + 1) : undefined;
-    if (A().currentTime > 3 || st.s === 1) { A().currentTime = 0; return; }
-    return play(st.r, st.s - 1);
+    if (i > st.i) return skipSurah(1);
+    return skipSurah(-1);
   }
   if (i < 0) { st.i = 0; st.pre = hasBism(st.s); }
   else if (i >= n) { finishSurah(st.s); return nextSurah(); }
@@ -343,7 +350,8 @@ function goAyah(i) {
   startAyah();
 }
 function nextSurah() {
-  if (prefs.chain && st.s < 114) return play(st.r, st.s + 1);
+  const n = prefs.chain && nextAvail(st.r, st.s, 1);
+  if (n) return play(st.r, n);
   A().pause();
   sync();
 }
@@ -525,11 +533,13 @@ const shelf = (title, items) => {
   return ok.length ? `<h2 class="sec">${title}</h2><div class="tiles hide-sb">${ok.map(({ r, s }) => `
     <button class="tile" data-act="play" data-r="${r}" data-s="${s}" aria-label="${T`Écouter ${NAMES_LATIN[s - 1]} par ${esc(RBY[r].name)}`}">${surahArt(s)}<b>${NAMES_LATIN[s - 1]}</b><small>${esc(RBY[r].short)}</small></button>`).join('')}</div>` : '';
 };
+// « Pays · Coran complet » ou « 105 sourates » quand le Coran n'est pas complet ; pays omis s'il n'est pas connu.
+const rinfo = (r, tail) => [r.country && T(r.country), r.files ? T`${surahCount(r.id)} sourates` : tail].filter(Boolean).join(' · ');
 function homeView() {
   const cards = RECITERS.map((r, k) => `
     <a class="rcard ${k === 0 ? 'on' : ''}" href="#/recitateur/${r.id}" style="--tone:${r.tone}" aria-label="${T`Voir les sourates de ${esc(r.name)}`}">
       ${portrait(r)}<span class="fade"></span>
-      <span class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${T(r.country)} · ${T`Coran complet`}</small></span>
+      <span class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, T`Coran complet`)}</small></span>
     </a>`).join('');
   const vd = verseOfDay();
   const np = nextPrayer();
@@ -572,6 +582,7 @@ function surahRows(r, q) {
     const latin = NAMES_LATIN[n - 1], ar = NAMES_AR[n - 1];
     if (needle && !latin.toLowerCase().includes(needle) && String(n) !== needle && !ar.includes(q.trim())) continue;
     const on = st.r === r && st.s === n;
+    if (!hasSurah(r, n)) { rows.push(`<li class="off"><span class="srow"><span class="n">${n}</span><span class="t"><b>${latin}</b><small>${T`Non disponible pour cette voix`}</small></span><span class="ar" lang="ar" dir="rtl">${ar}</span></span></li>`); continue; }
     const done = downloaded.has(dlKey(r, n));
     rows.push(`<li>
       <button class="srow ${on ? 'on' : ''}" data-act="play" data-r="${r}" data-s="${n}" aria-label="${T`Écouter ${latin}, sourate ${n}`}">
@@ -589,13 +600,13 @@ function reciterView(id) {
   return `
     <div class="rhero" style="--tone:${r.tone}">${portrait(r)}<span class="fade"></span>
       <div class="hero-bar">${backBtn('glass-btn')}<span style="display:flex;gap:8px"><button class="glass-btn" data-act="share-reciter" data-r="${r.id}" aria-label="${T`Partager ce récitateur`}">${I.share}</button><button class="glass-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></div>
-      <div class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${T(r.country)} · Hafs · ${T`114 sourates`}</small></div>
+      <div class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, 'Hafs')}</small></div>
     </div>
     <div class="actions">
       <button class="btn-grad" data-act="play" data-r="${r.id}" data-s="1">${I.play}${T`Tout écouter`}</button>
       <button class="btn-line" data-act="follow" data-r="${r.id}" aria-pressed="${fol}">${fol ? T`Suivi` : T`Suivre`}</button>
     </div>
-    <div class="rlist-head"><h2>${T`Toutes les sourates`}</h2><span class="muted" style="font-size:13px">${T`114 sourates`}</span></div>
+    <div class="rlist-head"><h2>${T`Toutes les sourates`}</h2><span class="muted" style="font-size:13px">${T`${surahCount(r.id)} sourates`}</span></div>
     <label class="field">${I.search}<span class="sr">${T`Chercher une sourate`}</span><input id="q" type="search" placeholder="${T`Nom ou numéro de sourate`}" autocomplete="off" data-r="${r.id}"></label>
     <ul class="list" id="slist">${surahRows(r.id, '')}</ul>`;
 }
@@ -704,6 +715,8 @@ function profileView() {
     ${sw('whole', T`Audio en continu`, T`La sourate en un seul enregistrement, sans coupure entre les versets`)}
     ${sw('chain', T`Enchaîner les sourates`, T`Dans l'ordre du Coran`)}
     <h2 class="sec">${T`Lecture`}</h2>
+    <p class="lbl">${T`Taille du texte`}</p>
+    <div class="seg sizes" role="radiogroup" aria-label="${T`Taille du texte`}">${SIZES.map((v, k) => `<button role="radio" aria-checked="${prefs.size === v}" data-act="set" data-k="size" data-v="${v}" aria-label="${T`Taille ${k + 1}`}" style="font-size:${12 + k * 2.5}px">A</button>`).join('')}</div>
     ${sw('tajwid', T`Tajwid en couleur`, T`Les règles de récitation colorées, avec la légende`)}
     ${sw('ph', T`Phonétique`, T`La prononciation en lettres latines sous l’arabe`)}
     ${sw('tr', T`Traduction`, T`Le sens du verset sous le texte`)}
@@ -739,7 +752,7 @@ function renderSide(route) {
   $('#side').innerHTML = `<span class="logo">${I.logo}NŪN</span>
     <nav>${NAV.map(([p, l, ic]) => `<a href="#/${p}" ${route === p ? 'aria-current="page"' : ''}>${ic}${T(l)}</a>`).join('')}</nav>
     <h3>${T`Tes voix`}</h3>
-    ${prefs.followed.filter((id) => RBY[id]).map((id) => { const r = RBY[id]; return `<a class="fv" href="#/recitateur/${r.id}"><i style="--tone:${r.tone}">${r.photo ? `<img src="${r.photo}" alt="">` : ''}</i><span>${esc(r.short)}<small>${T(r.country)}</small></span></a>`; }).join('')}`;
+    ${prefs.followed.filter((id) => RBY[id]).map((id) => { const r = RBY[id]; return `<a class="fv" href="#/recitateur/${r.id}"><i style="--tone:${r.tone}">${r.photo ? `<img src="${r.photo}" alt="">` : ''}</i><span>${esc(r.short)}<small>${r.country ? T(r.country) : ''}</small></span></a>`; }).join('')}`;
 }
 
 function renderDock(route) {
