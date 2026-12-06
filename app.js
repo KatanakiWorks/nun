@@ -207,7 +207,8 @@ async function loadInto(k, u) {
   players[k].src = u;
 }
 // ---------- Audio en continu (cdn.mp3quran.net : une sourate = un fichier, avec l'horaire de chaque verset) ----------
-const fullUrl = (r, s) => (RBY[r].files ? `https://archive.org/download/${encodeURI(RBY[r].files[s])}` : `https://cdn.mp3quran.net/audio/${RBY[r].full}/${pad3(s)}.mp3`);
+// files : adresse complète, ou chemin sur Internet Archive.
+const fullUrl = (r, s) => { const f = RBY[r].files?.[s]; return f ? encodeURI(f.startsWith('http') ? f : `https://archive.org/download/${f}`) : `https://cdn.mp3quran.net/audio/${RBY[r].full}/${pad3(s)}.mp3`; };
 // Certains récitateurs n'ont pas enregistré tout le Coran.
 const hasSurah = (r, s) => !RBY[r].files || !!RBY[r].files[s];
 const surahCount = (r) => (RBY[r].files ? Object.keys(RBY[r].files).length : 114);
@@ -588,7 +589,7 @@ function surahRows(r, q) {
       <button class="srow ${on ? 'on' : ''}" data-act="play" data-r="${r}" data-s="${n}" aria-label="${T`Écouter ${latin}, sourate ${n}`}">
         <span class="n">${n}</span><span class="t"><b>${latin}</b><small>${T`${VERSES[n - 1]} versets`}</small></span><span class="ar" lang="ar" dir="rtl">${ar}</span>
       </button>
-      <button class="dl ${done ? 'done' : ''}" data-act="dl" data-r="${r}" data-s="${n}" aria-label="${done ? T`Disponible hors-ligne` : T`Télécharger ${latin}`}">${done ? I.check : I.dl}</button>
+      ${RBY[r].nodl ? '' : `<button class="dl ${done ? 'done' : ''}" data-act="dl" data-r="${r}" data-s="${n}" aria-label="${done ? T`Disponible hors-ligne` : T`Télécharger ${latin}`}">${done ? I.check : I.dl}</button>`}
     </li>`);
   }
   return rows.length ? rows.join('') : `<li class="empty">${T`Aucune sourate ne correspond.`}</li>`;
@@ -603,7 +604,7 @@ function reciterView(id) {
       <div class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, 'Hafs')}</small></div>
     </div>
     <div class="actions">
-      <button class="btn-grad" data-act="play" data-r="${r.id}" data-s="1">${I.play}${T`Tout écouter`}</button>
+      <button class="btn-grad" data-act="play" data-r="${r.id}" data-s="${nextAvail(r.id, 0, 1)}">${I.play}${T`Tout écouter`}</button>
       <button class="btn-line" data-act="follow" data-r="${r.id}" aria-pressed="${fol}">${fol ? T`Suivi` : T`Suivre`}</button>
     </div>
     <div class="rlist-head"><h2>${T`Toutes les sourates`}</h2><span class="muted" style="font-size:13px">${T`${surahCount(r.id)} sourates`}</span></div>
@@ -742,7 +743,7 @@ function profileView() {
     <h2 class="sec">${T`Partager Nūn`}</h2>
     <button class="btn-grad" data-act="share-app">${I.share}${T`Envoyer l'app à un proche`}</button>
     <h2 class="sec">${T`À propos`}</h2>
-    <p class="credits">${T`Nūn est gratuit, sans publicité et sans compte.`}<br>${T`Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique via alquran.cloud. Audio : everyayah.com et mp3quran.net.`}</p>
+    <p class="credits">${T`Nūn est gratuit, sans publicité et sans compte.`}<br>${T`Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique via alquran.cloud. Audio : everyayah.com, mp3quran.net, Internet Archive et naatify.com (Be Heaven).`}</p>
     <details class="credits"><summary>${T`Crédits des photos`}</summary>${T`(Wikimedia Commons, fond retiré) :`}<br>${CREDITS.filter(([who]) => RECITERS.some((r) => r.photo && r.short === who)).map(([who, src]) => `${esc(who)} : ${esc(credit(src))}`).join('<br>')}</details>`;
 }
 

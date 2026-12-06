@@ -210,7 +210,7 @@ export const EN = {
   "Envoyer l'app à un proche": 'Send the app to someone',
   'À propos': 'About',
   'Nūn est gratuit, sans publicité et sans compte.': 'Nūn is free, with no ads and no account.',
-  'Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique via alquran.cloud. Audio : everyayah.com et mp3quran.net.': 'Text: Tanzil (Uthmani script and tajweed), translations and transliteration via alquran.cloud. Audio: everyayah.com and mp3quran.net.',
+  'Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique via alquran.cloud. Audio : everyayah.com, mp3quran.net, Internet Archive et naatify.com (Be Heaven).': 'Text: Tanzil (Uthmani script and tajweed), translations and transliteration via alquran.cloud. Audio: everyayah.com, mp3quran.net, Internet Archive and naatify.com (Be Heaven).',
   'Crédits des photos': 'Photo credits',
   'Écoute': 'Listening',
   '(Wikimedia Commons, fond retiré) :': '(Wikimedia Commons, background removed):',

@@ -28,6 +28,6 @@ console.log('ok : interface anglaise complète,', Object.keys(EN).length, 'texte
 // Chaque récitateur a une source audio, et les sourates à fichiers propres existent (1 à 114).
 for (const r of RECITERS) {
   assert.ok(r.folder || r.full || r.files, `pas d'audio : ${r.id}`);
-  if (r.files) assert.ok(Object.keys(r.files).every((k) => +k >= 1 && +k <= 114) && r.files[1], `fichiers invalides : ${r.id}`);
+  if (r.files) assert.ok(Object.keys(r.files).every((k) => +k >= 1 && +k <= 114) && Object.keys(r.files).length, `fichiers invalides : ${r.id}`);
 }
 console.log('ok : chaque récitateur a une source audio');

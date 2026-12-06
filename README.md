@@ -28,6 +28,7 @@ Une fois en ligne, « Ajouter à l'écran d'accueil » (téléphone) ou l'icône
 - Texte (écriture uthmani, Tanzil), tajwid, phonétique et traductions : api.alquran.cloud
 - Audio en continu et horaires de chaque verset : mp3quran.net
 - Audio verset par verset : everyayah.com
+- Omar Hisham Al-Arabi : Internet Archive (récitations classiques) et naatify.com (versions « Be Heaven », lecture en ligne seulement)
 - Horaires de prière : aladhan.com
 - Photos : Wikimedia Commons, fond retiré (crédits dans `data.js` et dans l'écran Profil). Les photos CC BY-SA modifiées restent sous CC BY-SA.
 
