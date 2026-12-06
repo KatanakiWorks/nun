@@ -545,3 +545,20 @@ html:has(#player.zen) { overflow: hidden; }
 
 /* Page d'un récitateur : seul le bouton retour suit le défilement */
 .view.tinted .hero-bar [data-act="back"] { position: fixed; top: calc(max(54px, env(safe-area-inset-top)) - 8px); z-index: 31; }
+
+/* Lecteur normal : un verset long ne passe jamais sous les commandes */
+#player:not(.zen)[data-len="l"] .p-verse .arv { font-size: calc(24px * var(--ts, 1)); }
+#player:not(.zen)[data-len="xl"] .p-verse .arv { font-size: calc(21px * var(--ts, 1)); line-height: 1.95; }
+#player:not(.zen)[data-len="l"] .p-verse .fr, #player:not(.zen)[data-len="xl"] .p-verse .fr { font-size: calc(14px * var(--ts, 1)); }
+@media (min-width: 960px) {
+  /* Titre, verset (qui défile dans sa propre zone si besoin), progression, commandes : chacun sa place */
+  #player:not(.zen) .p-body { height: calc(100vh - 48px); padding: 96px 8px 4px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 18px; }
+  #player:not(.zen) .p-verse { min-height: 0; overflow-y: auto; justify-content: safe center; padding: 6px 10px; scrollbar-width: thin; }
+  #player:not(.zen)[data-len="m"] .p-verse .arv { font-size: calc(32px * var(--ts, 1)); }
+  #player:not(.zen)[data-len="l"] .p-verse .arv { font-size: calc(27px * var(--ts, 1)); }
+  #player:not(.zen)[data-len="xl"] .p-verse .arv { font-size: calc(23px * var(--ts, 1)); }
+  #player:not(.zen)[data-len="l"] .p-verse .fr, #player:not(.zen)[data-len="xl"] .p-verse .fr { font-size: calc(15px * var(--ts, 1)); }
+}
+@media (min-width: 960px) {
+  #player:not(.zen) .p-verse { scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 30px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 30px), transparent 100%); }
+}
