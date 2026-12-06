@@ -31,3 +31,4 @@ for (const r of RECITERS) {
   if (r.files) assert.ok(Object.keys(r.files).every((k) => +k >= 1 && +k <= 114) && Object.keys(r.files).length, `fichiers invalides : ${r.id}`);
 }
 console.log('ok : chaque récitateur a une source audio');
+for (const r of RECITERS) if (r.have) assert.ok(r.have.length && r.have.every((s) => s >= 1 && s <= 114), `liste de sourates invalide : ${r.id}`);

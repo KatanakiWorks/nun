@@ -210,8 +210,8 @@ async function loadInto(k, u) {
 // files : adresse complète, ou chemin sur Internet Archive.
 const fullUrl = (r, s) => { const f = RBY[r].files?.[s]; return f ? encodeURI(f.startsWith('http') ? f : `https://archive.org/download/${f}`) : `https://cdn.mp3quran.net/audio/${RBY[r].full}/${pad3(s)}.mp3`; };
 // Certains récitateurs n'ont pas enregistré tout le Coran.
-const hasSurah = (r, s) => !RBY[r].files || !!RBY[r].files[s];
-const surahCount = (r) => (RBY[r].files ? Object.keys(RBY[r].files).length : 114);
+const hasSurah = (r, s) => (RBY[r].files ? !!RBY[r].files[s] : RBY[r].have ? RBY[r].have.includes(s) : true);
+const surahCount = (r) => (RBY[r].files ? Object.keys(RBY[r].files).length : RBY[r].have ? RBY[r].have.length : 114);
 // La sourate disponible la plus proche dans la direction dir (1 ou -1), ou 0 s'il n'y en a plus.
 function nextAvail(r, s, dir) { for (let k = s + dir; k >= 1 && k <= 114; k += dir) if (hasSurah(r, k)) return k; return 0; }
 const timingCache = new Map();
@@ -535,7 +535,7 @@ const shelf = (title, items) => {
     <button class="tile" data-act="play" data-r="${r}" data-s="${s}" aria-label="${T`Écouter ${NAMES_LATIN[s - 1]} par ${esc(RBY[r].name)}`}">${surahArt(s)}<b>${NAMES_LATIN[s - 1]}</b><small>${esc(RBY[r].short)}</small></button>`).join('')}</div>` : '';
 };
 // « Pays · Coran complet » ou « 105 sourates » quand le Coran n'est pas complet ; pays omis s'il n'est pas connu.
-const rinfo = (r, tail) => [r.country && T(r.country), r.files ? T`${surahCount(r.id)} sourates` : tail].filter(Boolean).join(' · ');
+const rinfo = (r, tail) => [r.country && T(r.country), surahCount(r.id) < 114 ? T`${surahCount(r.id)} sourates` : tail].filter(Boolean).join(' · ');
 function homeView() {
   const cards = RECITERS.map((r, k) => `
     <a class="rcard ${k === 0 ? 'on' : ''}" href="#/recitateur/${r.id}" style="--tone:${r.tone}" aria-label="${T`Voir les sourates de ${esc(r.name)}`}">
