@@ -469,3 +469,19 @@ html.tv :focus-visible, html.tv :focus { outline: 4px solid var(--accent); outli
 html.tv .tabs a, html.tv .side nav a { font-size: 14px; }
 html.tv #player.calm .p-verse .arv { font-size: calc(46px * var(--ts, 1)); }
 html.tv #player.calm .p-verse .fr { font-size: calc(22px * var(--ts, 1)); }
+
+/* Barre d'onglets au style du système : fond translucide flouté, trait fin, onglet actif teinté */
+.dock { background: none; padding-top: 0; }
+.tabs { background: color-mix(in oklab, var(--bg) 78%, transparent); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); border-top: .5px solid var(--line); padding-top: 6px; }
+.tabs a { gap: 3px; font-size: 10px; font-weight: 500; letter-spacing: .1px; }
+.tabs a svg { width: 25px; height: 25px; }
+.tabs a[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.mini { margin-bottom: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+
+/* Profil : listes groupées (blocs arrondis, séparateurs fins), comme les réglages du système */
+.pview .swrow { background: var(--surface); padding: 0 16px; border-bottom: .5px solid var(--line); }
+.pview :not(.swrow) + .swrow { border-top-left-radius: 18px; border-top-right-radius: 18px; margin-top: 10px; }
+.pview .swrow:has(+ :not(.swrow)), .pview .swrow:last-child { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; border-bottom: 0; }
+.pview .list { background: var(--surface); border-radius: 18px; padding: 0 14px; margin-top: 10px; }
+.pview .list li:last-child { border-bottom: 0; }
+.pview .lbl { margin-left: 4px; text-transform: uppercase; letter-spacing: .4px; font-size: 11px; }

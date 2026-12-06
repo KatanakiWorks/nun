@@ -923,6 +923,7 @@ function render() {
   $('#view').innerHTML = route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
   const navRoute = route === 'recitateur' ? '' : route;
   $('#view').classList.toggle('tinted', route === 'recitateur');
+  $('#view').classList.toggle('pview', route === 'profil'); // Profil : réglages en listes groupées
   $('#view').style.setProperty('--t', (RBY[a] || RECITERS[0]).tone);
   renderSide(navRoute);
   renderDock(navRoute);
@@ -1240,6 +1241,28 @@ document.addEventListener('keydown', (e) => {
     moveFocus(k);
   }
 }, true);
+
+// ---------- Retour en glissant depuis le bord gauche (comme sur iPhone) ----------
+let edge = null;
+document.addEventListener('touchstart', (e) => {
+  const t = e.touches[0];
+  edge = t.clientX < 24 && e.touches.length === 1 && !st.open && !$('#layer .sheet') && location.hash && location.hash !== '#/' ? { x: t.clientX, y: t.clientY, dx: 0 } : null;
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!edge) return;
+  const t = e.touches[0], dx = t.clientX - edge.x, dy = t.clientY - edge.y;
+  if (Math.abs(dy) > Math.abs(dx) && dx < 30) { edge = null; $('#view').style.transform = ''; return; } // c'est un défilement vertical
+  edge.dx = Math.max(0, dx);
+  const v = $('#view'); v.style.transition = 'none'; v.style.transform = `translateX(${edge.dx}px)`;
+}, { passive: true });
+document.addEventListener('touchend', () => {
+  if (!edge) return;
+  const v = $('#view'), go = edge.dx > 90;
+  edge = null;
+  v.style.transition = 'transform .22s ease';
+  v.style.transform = go ? 'translateX(100%)' : '';
+  setTimeout(() => { v.style.transition = ''; v.style.transform = ''; if (go) history.back(); }, go ? 200 : 230);
+}, { passive: true });
 
 // ---------- Gestes tactiles ----------
 // Lecteur : glisser vers le bas pour fermer, gauche/droite pour changer de verset.
