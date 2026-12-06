@@ -439,40 +439,74 @@ async function share(title, text, hash) {
   toast((await copyText(`${text}\n${url}`)) ? T('Lien copié : tu peux le coller où tu veux.') : url);
 }
 
-// Carte image d'un verset (1080 × 1350), prête pour les stories et messages.
+// Carte image d'un verset : 1080 × 1350 (publication), ou 1080 × 1920 (story) si le verset est long.
 function wrap(ctx, text, maxW) {
   const words = text.split(' '); const lines = []; let line = '';
   for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
   if (line) lines.push(line);
   return lines;
 }
-async function verseCard(s, i) {
+const AR_FONT = (px) => `${px}px 'Amiri Quran', Amiri, serif`;
+const LAT_FONT = (px, w = 400) => `${w} ${px}px 'Bricolage Grotesque', sans-serif`;
+// Choisit la plus grande taille de texte qui tient dans la hauteur donnée ; null si rien ne tient.
+function cardLayout(ctx, v, W, avail) {
+  for (let ar = 76; ar >= 34; ar -= 3) {
+    const tr = Math.max(24, Math.min(38, Math.round(ar * 0.5)));
+    ctx.font = AR_FONT(ar); const aL = wrap(ctx, v.ar, W - 230);
+    ctx.font = LAT_FONT(tr); const tL = wrap(ctx, v.fr, W - 240);
+    const h = aL.length * ar * 1.95 + 110 + tL.length * tr * 1.5;
+    if (h <= avail) return { ar, tr, aL, tL, h };
+  }
+  return null;
+}
+async function drawCard(s, i) {
   const v = (await getSurah(s))[i];
-  await document.fonts.load("56px 'Amiri Quran'").catch(() => {});
-  await document.fonts.load("700 40px 'Bricolage Grotesque'").catch(() => {});
-  const W = 1080, H = 1350, c = document.createElement('canvas');
+  await Promise.all(["56px 'Amiri Quran'", '40px Amiri', "400 34px 'Bricolage Grotesque'", "700 30px 'Bricolage Grotesque'"].map((f) => document.fonts.load(f).catch(() => {})));
+  const W = 1080, c = document.createElement('canvas'), ctx = c.getContext('2d');
+  const TOP = 300, BOTTOM = 230;
+  let H = 1350, L = cardLayout(ctx, v, W, H - TOP - BOTTOM);
+  if (!L) { H = 1920; L = cardLayout(ctx, v, W, H - TOP - BOTTOM); }
+  if (!L) { // verset très long : plus petite taille, traduction coupée proprement
+    ctx.font = AR_FONT(34); const aL = wrap(ctx, v.ar, W - 230);
+    ctx.font = LAT_FONT(24); const room = Math.max(2, Math.floor((H - TOP - BOTTOM - aL.length * 34 * 1.95 - 110) / 36));
+    const tL = wrap(ctx, v.fr, W - 240); if (tL.length > room) { tL.length = room; tL[room - 1] = tL[room - 1].replace(/\s*\S*$/, ' …'); }
+    L = { ar: 34, tr: 24, aL, tL, h: aL.length * 34 * 1.95 + 110 + tL.length * 36 };
+  }
   c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
+  // Fond : couleur de la sourate, lumière douce en haut
+  const g = ctx.createLinearGradient(0, 0, W * 0.35, H);
   g.addColorStop(0, surahTone(s)); g.addColorStop(1, '#0d0a08');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const glow = ctx.createRadialGradient(W * 0.3, 120, 0, W * 0.3, 120, 700);
-  glow.addColorStop(0, 'rgba(255,214,170,.28)'); glow.addColorStop(1, 'rgba(255,214,170,0)');
+  const glow = ctx.createRadialGradient(W * 0.5, 0, 0, W * 0.5, 0, 900);
+  glow.addColorStop(0, 'rgba(255,220,180,.22)'); glow.addColorStop(1, 'rgba(255,220,180,0)');
   ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff4e8';
-  let size = 64, lines;
-  ctx.direction = 'rtl';
-  do { ctx.font = `${size}px 'Amiri Quran', Amiri, serif`; lines = wrap(ctx, v.ar, W - 160); size -= 4; } while (lines.length * size * 1.9 > 620 && size > 34);
-  let y = 300;
-  for (const l of lines) { ctx.fillText(l, W / 2, y); y += size * 1.9; }
-  ctx.direction = 'ltr';
-  ctx.font = "400 34px 'Bricolage Grotesque', sans-serif"; ctx.fillStyle = 'rgba(255,244,232,.78)';
-  y += 30;
-  for (const l of wrap(ctx, v.fr, W - 200).slice(0, 6)) { ctx.fillText(l, W / 2, y); y += 50; }
-  ctx.font = "700 40px 'Bricolage Grotesque', sans-serif"; ctx.fillStyle = '#f2b37a';
-  ctx.fillText(`${NAMES_LATIN[s - 1]} · ${s}:${i + 1}`, W / 2, H - 150);
-  ctx.font = "800 30px 'Bricolage Grotesque', sans-serif"; ctx.fillStyle = 'rgba(255,244,232,.6)';
-  ctx.fillText('N Ū N', W / 2, H - 90);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  // En-tête : sourate en arabe, puis référence latine espacée
+  ctx.direction = 'rtl'; ctx.fillStyle = 'rgba(255,240,226,.82)'; ctx.font = '44px Amiri, serif';
+  ctx.fillText(`سورة ${NAMES_AR[s - 1]}`, W / 2, 150);
+  ctx.direction = 'ltr'; ctx.fillStyle = '#f2b37a'; ctx.font = LAT_FONT(24, 700);
+  ctx.letterSpacing = '4px'; ctx.fillText(`${NAMES_LATIN[s - 1].toUpperCase()} · ${s}:${i + 1}`, W / 2, 200); ctx.letterSpacing = '0px';
+  // Verset, centré verticalement dans la zone libre
+  let y = TOP + (H - TOP - BOTTOM - L.h) / 2 + L.ar;
+  ctx.direction = 'rtl'; ctx.fillStyle = '#fff6ec'; ctx.font = AR_FONT(L.ar);
+  for (const l of L.aL) { ctx.fillText(l, W / 2, y); y += L.ar * 1.95; }
+  // Séparateur : petit losange entre deux traits
+  y += 55 - L.ar * 0.95;
+  ctx.strokeStyle = 'rgba(242,179,122,.55)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(W / 2 - 70, y); ctx.lineTo(W / 2 - 14, y); ctx.moveTo(W / 2 + 14, y); ctx.lineTo(W / 2 + 70, y); ctx.stroke();
+  ctx.fillStyle = '#f2b37a'; ctx.beginPath(); ctx.moveTo(W / 2, y - 7); ctx.lineTo(W / 2 + 7, y); ctx.lineTo(W / 2, y + 7); ctx.lineTo(W / 2 - 7, y); ctx.fill();
+  y += 55 + L.tr;
+  ctx.direction = 'ltr'; ctx.fillStyle = 'rgba(255,244,232,.82)'; ctx.font = LAT_FONT(L.tr);
+  for (const l of L.tL) { ctx.fillText(l, W / 2, y); y += L.tr * 1.5; }
+  // Pied : marque discrète
+  ctx.fillStyle = 'rgba(255,244,232,.18)'; ctx.fillRect(W / 2 - 30, H - 150, 60, 2);
+  ctx.fillStyle = 'rgba(255,244,232,.62)'; ctx.font = LAT_FONT(28, 800); ctx.letterSpacing = '10px';
+  ctx.fillText('NŪN', W / 2 + 5, H - 95); ctx.letterSpacing = '0px';
+  return c;
+}
+if (location.hostname === 'localhost') window.nunCard = async (s, i) => (await drawCard(s, i)).toDataURL('image/png'); // aperçu en test local
+async function verseCard(s, i) {
+  const c = await drawCard(s, i);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
   const file = new File([blob], `nun-${s}-${i + 1}.png`, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -816,11 +850,16 @@ function renderPlayer() {
   const ph = pre ? BISM_PH : v ? v.ph : '';
   const paused = !st.r || A().paused;
   el.classList.toggle('paused', paused);
+  el.classList.toggle('zen', !!st.zen || !!prefs.tv);
+  el.style.setProperty('--tone', surahTone(cur.s));
+  // Longueur du verset affiché : en plein écran, la taille du texte s'y adapte pour qu'il tienne toujours à l'écran.
+  const len = (pre ? BISM : v ? v.ar : '').length;
+  el.dataset.len = len < 70 ? 's' : len < 170 ? 'm' : len < 330 ? 'l' : 'xl';
   el.innerHTML = `
     <div class="p-art ${rev(cur.s)}" style="--tone:${surahTone(cur.s)}"><span class="glow"></span>
       <div class="names"><small lang="ar" dir="rtl">${isMedinan(cur.s) ? 'سورة مدنية' : 'سورة مكية'}</small><span lang="ar" dir="rtl">${NAMES_AR[cur.s - 1]}</span><em>${isMedinan(cur.s) ? T`Médinoise` : T`Mecquoise`}</em></div><span class="fade"></span></div>
     <div class="p-bar"><button class="glass-btn" data-act="close" aria-label="${T`Fermer le lecteur`}">${I.down}</button>
-      <span style="display:flex;gap:8px"><button class="glass-btn" data-act="fav" aria-pressed="${favs.has(cur.r + ':' + cur.s)}" aria-label="${favs.has(cur.r + ':' + cur.s) ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${favs.has(cur.r + ':' + cur.s) ? I.heartOn : I.heart}</button><button class="glass-btn" data-act="flip" data-k="tr" aria-pressed="${prefs.tr}" aria-label="${T`Traduction`}">${I.bubble}</button><a class="glass-btn" href="#/lire/${cur.s}/${cur.i + 1}" data-act="close-go" aria-label="${T`Lire le texte`}">${I.book}</a><button class="glass-btn" data-act="share-surah" aria-label="${T`Partager la sourate`}">${I.share}</button><button class="glass-btn only-desk" data-act="fullscreen" aria-label="${T`Plein écran`}">${I.full}</button><button class="glass-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></div>
+      <span style="display:flex;gap:8px"><button class="glass-btn" data-act="fav" aria-pressed="${favs.has(cur.r + ':' + cur.s)}" aria-label="${favs.has(cur.r + ':' + cur.s) ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${favs.has(cur.r + ':' + cur.s) ? I.heartOn : I.heart}</button><button class="glass-btn" data-act="flip" data-k="tr" aria-pressed="${prefs.tr}" aria-label="${T`Traduction`}">${I.bubble}</button><a class="glass-btn" href="#/lire/${cur.s}/${cur.i + 1}" data-act="close-go" aria-label="${T`Lire le texte`}">${I.book}</a><button class="glass-btn" data-act="share-surah" aria-label="${T`Partager la sourate`}">${I.share}</button><button class="glass-btn" data-act="fullscreen" aria-label="${T`Plein écran`}">${I.full}</button><button class="glass-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></div>
     <div class="p-body">
       <div class="p-title"><h1>${NAMES_LATIN[cur.s - 1]}<br><a href="#/recitateur/${r.id}" data-act="close-go" class="p-reciter">${esc(r.name)}</a></h1></div>
       <button class="p-verse" data-act="verse" data-s="${cur.s}" data-i="${cur.i}" aria-label="${T`Actions pour ce verset`}" ${pre ? 'disabled' : ''}>${noSync ? `<span class="fr">${T`Lecture en continu · le verset en cours n’est pas suivi pour ce récitateur.`}</span>` : `<span class="arv" lang="ar" dir="rtl">${ar}</span>${prefs.ph && ph ? `<span class="ph">${esc(ph)}</span>` : ''}${prefs.tr && fr ? `<span class="fr">${esc(fr)}</span>` : ''}`}</button>
@@ -895,6 +934,7 @@ function openPlayer() {
   $('#player [data-act="close"]')?.focus();
 }
 function closePlayer() {
+  st.zen = false;
   if (document.fullscreenElement) document.exitFullscreen();
   if (history.state?.ov === 'player') return history.back(); // popstate ferme le lecteur
   st.open = false; renderPlayer();
@@ -1033,7 +1073,11 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'back': if (history.length > 1) history.back(); else location.hash = '#/'; break;
-    case 'fullscreen': document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); break;
+    case 'fullscreen': // mode épuré ; vrai plein écran quand le navigateur le permet (pas sur iPhone)
+      st.zen = !st.zen;
+      if (st.zen) document.documentElement.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen();
+      renderPlayer(); wake();
+      break;
     case 'seek': {
       if (!st.r) break;
       const rect = el.getBoundingClientRect();
@@ -1178,6 +1222,9 @@ document.addEventListener('change', (e) => {
 });
 if (history.state?.ov) history.replaceState(null, ''); // état d'un ancien overlay conservé par un rechargement
 
+// Sortie du plein écran par le navigateur (Échap) : on quitte aussi le mode épuré.
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && st.zen) { st.zen = false; renderPlayer(); } wake(); });
+
 // ---------- Lecteur : concentration ----------
 // Pendant l'écoute, après 4 s sans geste, les boutons s'effacent : il ne reste que la sourate et le verset.
 // Le premier toucher, clic ou touche ne fait que les réafficher.
@@ -1187,7 +1234,7 @@ function wake() {
   clearTimeout(calmTimer);
   const was = p.classList.contains('calm');
   p.classList.remove('calm');
-  if (st.open && st.r && !A().paused) calmTimer = setTimeout(() => { if (st.open && !A().paused && !$('#layer .sheet')) p.classList.add('calm'); }, 4000);
+  if (st.open && st.r && !A().paused && p.classList.contains('zen')) calmTimer = setTimeout(() => { if (st.open && !A().paused && !$('#layer .sheet')) p.classList.add('calm'); }, 4000);
   return was;
 }
 ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach((ev) => document.addEventListener(ev, () => { if (st.open) wake(); }, { passive: true, capture: true }));

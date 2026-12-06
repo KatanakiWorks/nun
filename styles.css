@@ -485,3 +485,63 @@ html.tv #player.calm .p-verse .fr { font-size: calc(22px * var(--ts, 1)); }
 .pview .list { background: var(--surface); border-radius: 18px; padding: 0 14px; margin-top: 10px; }
 .pview .list li:last-child { border-bottom: 0; }
 .pview .lbl { margin-left: 4px; text-transform: uppercase; letter-spacing: .4px; font-size: 11px; }
+
+/* Boutons qui suivent le défilement : barres du haut (retour, réglages) et « Tout écouter / Suivre » */
+.top:has(> [data-act="back"]), .read-top {
+  position: sticky; top: 0; z-index: 30; margin-left: -18px; margin-right: -18px; padding: max(10px, env(safe-area-inset-top)) 18px 10px;
+  background: color-mix(in oklab, var(--bg) 80%, transparent); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+}
+.view:has(.top > [data-act="back"]), .view:has(.read-top) { padding-top: max(44px, env(safe-area-inset-top)); }
+/* Lecteur sur téléphone : la barre du haut reste visible quand on fait défiler */
+#player:not(.zen) .p-bar { position: fixed; }
+
+/* Verset dans le lecteur : arabe et traduction centrés, bien espacés */
+.p-verse { text-align: center; align-items: center; gap: 0; }
+.p-verse .arv { line-height: 2.05; padding: 4px 0; }
+.p-verse .ph, .p-verse .fr { max-width: 34em; margin: 14px auto 0; text-align: center; line-height: 1.6; }
+.p-verse .ph + .fr { margin-top: 8px; }
+@media (min-width: 960px) {
+  .p-verse { text-align: center; }
+  .p-verse .fr { text-align: center; }
+}
+
+/* Plein écran épuré : la couleur de la sourate remplit l'écran, le verset au centre, rien d'autre */
+#player.zen { display: block !important; padding: 0; overflow: hidden; background: #120c08; color: #fbeee0; }
+#player.zen .p-art { position: fixed; inset: 0; height: auto; min-height: 0; border-radius: 0; background: linear-gradient(165deg, var(--tone) 0%, color-mix(in oklab, var(--tone) 30%, #0b0806) 100%); }
+#player.zen .p-art .names, #player.zen .p-art .fade { display: none; }
+#player.zen .p-art .glow { width: 70vmin; height: 70vmin; margin: -35vmin 0 0 -35vmin; top: 42%; opacity: .55; }
+#player.zen .p-bar { position: fixed; left: auto; right: 28px; top: 24px; }
+#player.zen .p-body { position: relative; z-index: 1; height: 100vh; max-width: min(1150px, 88vw); margin: 0 auto; padding: 9vh 0 15vh; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0; text-align: center; }
+#player.zen .p-title { order: -1; margin-bottom: 4vh; justify-content: center; }
+#player.zen .p-title h1 { font-size: 15px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: rgba(251,238,224,.62); }
+#player.zen .p-title h1 br { display: none; }
+#player.zen .p-title .p-reciter { color: inherit; }
+#player.zen .p-title .p-reciter::before { content: ' · '; }
+#player.zen .p-verse { min-height: 0; }
+#player.zen .p-verse .arv { font-size: calc(clamp(40px, 4.4vw, 78px) * var(--ts, 1)); line-height: 2.1; color: #fff6ec; }
+#player.zen .p-verse .ph { color: rgba(251,238,224,.78); font-size: calc(clamp(16px, 1.4vw, 22px) * var(--ts, 1)); }
+#player.zen .p-verse .fr { color: rgba(251,238,224,.74); font-size: calc(clamp(18px, 1.6vw, 26px) * var(--ts, 1)); margin-top: 5vh; }
+/* Progression : un trait fin tout en bas, toujours visible */
+#player.zen .scrub { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; padding: 0; border-radius: 0; background: rgba(255,255,255,.12); gap: 0; }
+#player.zen .scrub > span:not(.track) { display: none; }
+#player.zen .scrub .track { height: 3px; border-radius: 0; background: none; }
+#player.zen .scrub .fill { height: 3px; border-radius: 0; }
+#player.zen .scrub .knob { display: none; }
+#player.zen.calm .scrub { opacity: 1; }
+/* Commandes : une petite pilule flottante qui n'apparaît qu'au mouvement */
+#player.zen .transport { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: rgba(12,8,6,.42); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+#player.zen .transport button { width: 52px; height: 52px; border-radius: 50%; background: none; color: #fbeee0; border: 0; }
+#player.zen .transport .main { width: 64px; height: 64px; background: var(--grad); color: var(--on-grad); box-shadow: none; }
+#player.zen .transport .tside { width: 44px; height: 44px; border: 1px solid rgba(255,255,255,.18); color: #fbeee0; }
+#player.zen .glass-btn { background: rgba(12,8,6,.38); color: #fbeee0; }
+#player.zen[data-len="m"] .p-verse .arv { font-size: calc(clamp(34px, 3.4vw, 62px) * var(--ts, 1)); }
+#player.zen[data-len="l"] .p-verse .arv { font-size: calc(clamp(28px, 2.6vw, 46px) * var(--ts, 1)); line-height: 2; }
+#player.zen[data-len="xl"] .p-verse .arv { font-size: calc(clamp(24px, 2vw, 36px) * var(--ts, 1)); line-height: 1.95; }
+#player.zen[data-len="l"] .p-verse .fr, #player.zen[data-len="xl"] .p-verse .fr { font-size: calc(clamp(15px, 1.15vw, 19px) * var(--ts, 1)); }
+#player.zen .p-body { overflow-y: auto; scrollbar-width: none; }
+html:has(#player.zen) { overflow: hidden; }
+.p-verse .ph, .p-verse .fr { margin-top: 18px; }
+.top:has(> [data-act="back"]), .read-top { border-bottom: .5px solid var(--line); }
+
+/* Page d'un récitateur : seul le bouton retour suit le défilement */
+.view.tinted .hero-bar [data-act="back"] { position: fixed; top: calc(max(54px, env(safe-area-inset-top)) - 8px); z-index: 31; }
