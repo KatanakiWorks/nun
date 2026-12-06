@@ -41,3 +41,16 @@ copyFileSync(new URL('./app.js', import.meta.url), tmp + '/app.mjs');
 execFileSync(process.execPath, ['--check', tmp + '/app.mjs'], { stdio: 'inherit' });
 console.log('ok : app.js est un module valide');
 for (const r of RECITERS) if (r.have) assert.ok(r.have.length && r.have.every((s) => s >= 1 && s <= 114), `liste de sourates invalide : ${r.id}`);
+
+// Horaires calculés (timings/<voix>/NNN.json) : un début par verset, dans l'ordre.
+const { readdirSync, existsSync: has } = await import('node:fs');
+let nT = 0;
+for (const r of RECITERS) if (r.tdir && has(new URL('./' + r.tdir, import.meta.url))) {
+  for (const f of readdirSync(new URL('./' + r.tdir, import.meta.url)).filter((x) => /^\d{3}\.json$/.test(x))) {
+    const s = +f.slice(0, 3), j = JSON.parse(readFileSync(new URL(`./${r.tdir}/${f}`, import.meta.url), 'utf8'));
+    assert.equal(j.starts.length, VERSES[s - 1], `${r.tdir}/${f} : nombre de versets`);
+    assert.ok(j.starts.every((t, k) => k === 0 || t > j.starts[k - 1]), `${r.tdir}/${f} : débuts dans le désordre`);
+    nT++;
+  }
+}
+console.log('ok :', nT, 'sourates avec horaires calculés');
