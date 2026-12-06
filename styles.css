@@ -562,3 +562,32 @@ html:has(#player.zen) { overflow: hidden; }
 @media (min-width: 960px) {
   #player:not(.zen) .p-verse { scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 30px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 30px), transparent 100%); }
 }
+
+/* Tablette et ordinateur : les actions d'un verset deviennent une barre flottante (le verset est déjà à l'écran) */
+@media (min-width: 768px) {
+  .scrim:has(+ .vsheet) { background: rgba(0,0,0,.18); }
+  .sheet.vsheet { left: 50%; right: auto; bottom: 32px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 48px); margin: 0; overflow: visible;
+    display: flex; align-items: center; gap: 16px; padding: 10px 10px 10px 22px; border-radius: 26px;
+    background: color-mix(in oklab, var(--side) 88%, transparent); -webkit-backdrop-filter: saturate(160%) blur(22px); backdrop-filter: saturate(160%) blur(22px);
+    box-shadow: 0 18px 50px rgba(0,0,0,.35), 0 0 0 .5px var(--line); animation: vbar .22s ease-out; }
+  .vsheet .grab, .vsheet .vs-ar, .vsheet .vs-fr { display: none; }
+  .vsheet .vday-k { margin: 0; white-space: nowrap; font-size: 13px; }
+  .vsheet .vs-grid { display: flex; gap: 6px; margin: 0; }
+  .vsheet .vs-grid button { min-height: 0; height: 48px; padding: 0 16px; flex-direction: row; gap: 8px; border-radius: 16px; font-size: 14px; white-space: nowrap; }
+  .vsheet .vs-grid button:hover { background: var(--surface2); }
+  .vsheet .vs-grid button svg { width: 18px; height: 18px; }
+}
+@keyframes vbar { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+body:has(#layer .vsheet) #player .transport { opacity: 0; pointer-events: none; }
+/* Barre d'actions : au-dessus du mini-lecteur quand le lecteur est fermé ; plus compacte sur tablette */
+@media (min-width: 768px) {
+  body:has(#player[hidden]) .sheet.vsheet { bottom: calc(168px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 768px) and (max-width: 959px) {
+  .sheet.vsheet { gap: 10px; padding: 8px 8px 8px 16px; }
+  .vsheet .vs-grid { gap: 4px; }
+  .vsheet .vs-grid button { height: 44px; padding: 0 11px; gap: 6px; font-size: 13px; }
+}
+@media (min-width: 960px) {
+  body:has(#player[hidden]) .sheet.vsheet { bottom: 124px; }
+}
