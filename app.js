@@ -33,12 +33,13 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', reciter: 'alafasy', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
 const T = (str, ...v) => { const k = Array.isArray(str) ? str.join('{}') : str; let i = 0; return ((prefs.ui === 'en' && EN[k]) || k).replace(/\{\}/g, () => v[i++]); };
-if (!RBY[prefs.reciter]) prefs.reciter = 'alafasy';
+// Sans voix choisie à l'instant : celle qui joue, sinon la dernière écoutée, sinon Alafasy.
+const voice = () => (st.r || (last && last.r) || 'alafasy');
 const savePrefs = () => ls.set('nun.prefs', prefs);
 let last = ls.get('nun.last', null);
 if (last && (!RBY[last.r] || !VERSES[last.s - 1])) last = null;
@@ -285,7 +286,7 @@ function pushRecent(r, s) {
 }
 
 function play(r, s, i = 0) {
-  r = RBY[r] ? r : prefs.reciter;
+  r = RBY[r] ? r : voice();
   if (!hasSurah(r, clampSurah(s))) return toast(T`Cette sourate n'est pas disponible pour ce récitateur.`);
   st.r = r;
   st.s = clampSurah(s);
@@ -366,7 +367,7 @@ function nextSurah() {
   sync();
 }
 function toggle() {
-  if (!st.r) { const l = last || { r: prefs.reciter, s: 1, i: 0 }; return play(l.r, l.s, l.i); }
+  if (!st.r) { const l = last || { r: voice(), s: 1, i: 0 }; return play(l.r, l.s, l.i); }
   if (A().paused) A().play().catch(() => {}); else A().pause();
 }
 
@@ -674,11 +675,11 @@ function searchView() {
   return `
     <div class="top">${backBtn()}<span></span></div>
     <h1 class="two" style="margin-top:16px">${T`Rechercher`}<br><span>${T`une sourate ou une voix`}</span></h1>
-    <label class="field" style="margin-top:20px">${I.search}<span class="sr">${T`Recherche`}</span><input id="q" type="search" placeholder="Al-Kahf, 36, Alafasy…" autocomplete="off" data-r="${prefs.reciter}"></label>
+    <label class="field" style="margin-top:20px">${I.search}<span class="sr">${T`Recherche`}</span><input id="q" type="search" placeholder="Al-Kahf, 36, Alafasy…" autocomplete="off" data-r="${voice()}"></label>
     <div class="voices hide-sb" id="qvoices">${voiceChips('')}</div>
     <div id="qtext"></div>
-    <p class="muted" style="font-size:13px;margin:18px 0 0">${T`Les sourates sont lues avec ta voix par défaut : ${esc(RBY[prefs.reciter].name)}.`}</p>
-    <ul class="list" id="slist">${surahRows(prefs.reciter, '')}</ul>`;
+    <p class="muted" style="font-size:13px;margin:18px 0 0">${T`Les sourates sont lues avec la voix que tu écoutes : ${esc(RBY[voice()].name)}.`}</p>
+    <ul class="list" id="slist">${surahRows(voice(), '')}</ul>`;
 }
 function voiceChips(q) {
   const needle = q.trim().toLowerCase();
@@ -769,8 +770,6 @@ function profileView() {
     <h2 class="sec">${T`Marque-pages`}</h2>
     ${mk.length ? `<ul class="list">${mk.map(([s, i]) => `<li><a class="srow" href="#/lire/${s}/${i + 1}"><span class="n">${s}:${i + 1}</span><span class="t"><b>${NAMES_LATIN[s - 1]}</b><small>${T`verset ${i + 1}`}</small></span><span class="ar" lang="ar" dir="rtl">${NAMES_AR[s - 1]}</span></a></li>`).join('')}</ul>` : `<p class="muted" style="font-size:14px">${T`Touche un verset dans Lire puis « Marquer » pour le retrouver ici.`}</p>`}
     <h2 class="sec">${T`Écoute`}</h2>
-    <p class="lbl">${T`Voix par défaut`}</p>
-    <div class="voices hide-sb" role="radiogroup" aria-label="${T`Voix par défaut`}">${RECITERS.map((r) => `<button class="voice" role="radio" aria-checked="${prefs.reciter === r.id}" data-act="set" data-k="reciter" data-v="${r.id}"><span class="av" style="--tone:${r.tone}">${r.photo ? `<img src="${r.photo}" alt="">` : ''}</span>${esc(r.short)}</button>`).join('')}</div>
     ${sw('whole', T`Audio en continu`, T`La sourate en un seul enregistrement, sans coupure entre les versets`)}
     ${sw('chain', T`Enchaîner les sourates`, T`Dans l'ordre du Coran`)}
     <h2 class="sec">${T`Lecture`}</h2>
@@ -1039,8 +1038,8 @@ document.addEventListener('click', async (e) => {
   const d = el.dataset;
   const s = +d.s, i = +d.i;
   switch (d.act) {
-    case 'play': play(d.r || (st.r && route !== 'recherche' ? st.r : prefs.reciter), s); break;
-    case 'playv': closeSheet(); play(st.r || prefs.reciter, s, i); break;
+    case 'play': play(d.r || voice(), s); break;
+    case 'playv': closeSheet(); play(voice(), s, i); break;
     case 'toggle': toggle(); break;
     case 'prev': skipSurah(-1); break;
     case 'next': skipSurah(1); break;

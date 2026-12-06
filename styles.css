@@ -596,3 +596,6 @@ body:has(#layer .vsheet) #player .transport { opacity: 0; pointer-events: none; 
   .top:has(> [data-act="back"]), .read-top { margin-left: -32px; margin-right: -32px; padding-left: 32px; padding-right: 32px; border-radius: 26px 26px 0 0; }
 }
 .view.tinted .hero-bar [data-act="back"] { background: color-mix(in oklab, var(--ink) 16%, var(--side)); }
+
+/* Page d'un récitateur : le retour sorti du flux, partager et thème restent à droite */
+.view.tinted .hero-bar > span { margin-left: auto; }
