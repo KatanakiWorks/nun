@@ -207,7 +207,7 @@ h2.two { font-size: 28px; letter-spacing: -.9px; }
 .mini .bar { position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; background: var(--track); }
 .mini .bar i { display: block; height: 2px; width: 0; background: var(--amber); }
 .mini .ctrls { display: none; }
-.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 4px calc(18px + env(safe-area-inset-bottom)); }
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 4px calc(18px + env(safe-area-inset-bottom)); }
 .tabs a { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 500; }
 .tabs a svg { width: 24px; height: 24px; }
 .tabs a[aria-current="page"] { color: var(--ink); font-weight: 700; }
@@ -439,3 +439,33 @@ details.credits summary { cursor: pointer; color: var(--ink); font-weight: 600; 
 /* Choix de la taille du texte dans Profil */
 .seg.sizes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .seg.sizes button { font-weight: 700; }
+
+/* Page Récitateurs */
+.seeall { font-size: 14px; font-weight: 600; color: var(--accent); }
+.rsec { margin-top: 26px; }
+.rgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.rtile { position: relative; height: 210px; border-radius: 24px; overflow: hidden; background: linear-gradient(165deg, var(--tone) 0%, #110d0b 120%); color: #fff; }
+.rtile[hidden] { display: none; }
+.rtile::before { content: ''; position: absolute; inset: 0; background: radial-gradient(80% 55% at 30% 10%, rgba(255,255,255,.2), rgba(255,255,255,0) 70%); }
+.rtile .portrait { position: absolute; left: 50%; bottom: 52px; height: 72%; transform: translateX(-50%); }
+.rtile .sil { position: absolute; left: 0; right: 0; bottom: 52px; height: 62%; width: 100%; }
+.rtile .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.66)); }
+.rtile .meta { position: absolute; left: 12px; right: 12px; bottom: 10px; }
+.rtile .meta .ar { display: block; font-size: 13px; color: rgba(255,255,255,.8); }
+.rtile .meta b { display: block; font-size: 15px; line-height: 1.15; letter-spacing: -.2px; }
+.rtile .meta small { display: block; margin-top: 2px; font-size: 11px; color: rgba(255,255,255,.75); }
+@media (min-width: 720px) { .rgrid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; } .rtile { height: 250px; } }
+
+/* Lecteur en écoute : les commandes s'effacent, il reste la sourate et le verset */
+#player .p-bar, #player .transport, #player .scrub, #player .p-title { transition: opacity .6s ease; }
+#player.calm { cursor: none; }
+#player.calm .p-bar, #player.calm .transport, #player.calm .scrub { opacity: 0; pointer-events: none; }
+#player.calm .p-title { opacity: .55; }
+#player.calm .p-verse { pointer-events: none; }
+
+/* Mode TV : lisible à 3 mètres, focus très visible pour la télécommande */
+html.tv body { zoom: 1.25; }
+html.tv :focus-visible, html.tv :focus { outline: 4px solid var(--accent); outline-offset: 4px; border-radius: 14px; }
+html.tv .tabs a, html.tv .side nav a { font-size: 14px; }
+html.tv #player.calm .p-verse .arv { font-size: calc(46px * var(--ts, 1)); }
+html.tv #player.calm .p-verse .fr { font-size: calc(22px * var(--ts, 1)); }

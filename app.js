@@ -33,7 +33,7 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', reciter: 'alafasy', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', reciter: 'alafasy', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
@@ -115,6 +115,7 @@ function applyTheme() {
   const day = prayer && prayer.date === today() ? m >= toMin(pt('Fajr')) && m < toMin(pt('Maghrib')) : m >= 360 && m < 1080;
   const t = prefs.theme === 'auto' ? (day ? 'jour' : 'nuit') : prefs.theme;
   document.documentElement.dataset.theme = t;
+  document.documentElement.classList.toggle('tv', !!prefs.tv);
   document.documentElement.style.setProperty('--ts', prefs.size / 28); // la traduction et la phonétique suivent la taille choisie
   $('meta[name="theme-color"]').content = t === 'nuit' ? '#0b0b0d' : '#f3eee7';
 }
@@ -130,6 +131,7 @@ const I = {
   search: svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
   book: svg('<path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5"/>'),
   user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
   fwd: svg('<path d="M9 5l7 7-7 7"/>'),
@@ -217,6 +219,13 @@ function nextAvail(r, s, dir) { for (let k = s + dir; k >= 1 && k <= 114; k += d
 const timingCache = new Map();
 // Début et fin de chaque verset, en secondes ; null si le récitateur n'a pas d'horaires ou s'ils ne collent pas au texte.
 function getTimings(r, s) {
+  // Horaires calculés par l'app (reconnaissance vocale) : timings/<voix>/NNN.json, absent si la sourate n'a pas été validée.
+  if (RBY[r].tdir) {
+    const k = r + ':' + s;
+    if (!timingCache.has(k)) timingCache.set(k, fetch(`${RBY[r].tdir}/${pad3(s)}.json`).then((res) => (res.ok ? res.json() : null))
+      .then((j) => (j && j.starts.length === VERSES[s - 1] ? j.starts.map((a, i) => ({ a, b: j.starts[i + 1] ?? j.duration })) : null)));
+    return timingCache.get(k).catch(() => null);
+  }
   const id = RBY[r].read;
   if (!id) return Promise.resolve(null);
   const k = id + ':' + s;
@@ -559,6 +568,7 @@ function homeView() {
       <span style="display:flex;gap:8px"><button class="icon-btn" data-act="share-app" aria-label="${T`Partager l'app`}">${I.share}</button><button class="icon-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></header>
     <div class="top"><h1 class="two" style="margin-top:22px">${greeting()}<br><span>${T`quelle voix ce soir ?`}</span></h1>
       <span class="only-desk" style="gap:8px"><button class="icon-btn" data-act="share-app" aria-label="${T`Partager l'app`}">${I.share}</button><button class="icon-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></div>
+    <div class="row-head" style="margin-top:22px"><h2 class="sec" style="margin:0">${T`Récitateurs`}</h2><a class="seeall" href="#/recitateurs">${T`Tout voir`}</a></div>
     <section aria-label="${T`Récitateurs`}"><div class="carousel hide-sb" id="car">${cards}</div>
       <div class="dots" aria-hidden="true">${RECITERS.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div></section>
     ${shelf(T`Écoutés récemment`, recent)}
@@ -612,6 +622,20 @@ function reciterView(id) {
     <ul class="list" id="slist">${surahRows(r.id, '')}</ul>`;
 }
 
+const rtile = (r) => `<a class="rtile" href="#/recitateur/${r.id}" style="--tone:${r.tone}" data-name="${esc((r.name + ' ' + r.short + ' ' + r.ar).toLowerCase())}">
+    ${portrait(r)}<span class="fade"></span>
+    <span class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, T`Coran complet`)}</small></span></a>`;
+function recitersView() {
+  const mine = prefs.followed.map((id) => RBY[id]).filter(Boolean);
+  return `
+    <div class="top">${backBtn()}<span></span></div>
+    <h1 class="two" style="margin-top:16px">${T`Récitateurs`}<br><span>${T`${RECITERS.length} voix`}</span></h1>
+    <label class="field" style="margin-top:20px">${I.search}<span class="sr">${T`Chercher une voix`}</span><input id="rq" type="search" placeholder="${T`Nom du récitateur`}" autocomplete="off"></label>
+    ${mine.length ? `<h2 class="sec rsec">${T`Tes voix`}</h2><div class="rgrid">${mine.map(rtile).join('')}</div>` : ''}
+    <h2 class="sec rsec">${T`Toutes les voix`}</h2>
+    <div class="rgrid" id="rall">${RECITERS.map(rtile).join('')}</div>
+    <p class="empty" id="rnone" hidden>${T`Aucune voix ne correspond.`}</p>`;
+}
 function searchView() {
   return `
     <div class="top">${backBtn()}<span></span></div>
@@ -735,6 +759,7 @@ function profileView() {
     <h2 class="sec">${T`Apparence`}</h2>
     <p class="lbl">Langue · Language</p>
     <div class="seg" role="radiogroup" aria-label="Langue · Language">${[['fr', 'Français'], ['en', 'English']].map(([v, l]) => `<button role="radio" lang="${v}" aria-checked="${prefs.ui === v}" data-act="set" data-k="ui" data-v="${v}">${l}</button>`).join('')}</div>
+    ${sw('tv', T`Mode TV`, T`Grand affichage et navigation à la télécommande (flèches, OK, retour)`)}
     <p class="lbl">${T`Thème`}</p>
     <div class="seg" role="radiogroup" aria-label="${T`Thème`}">${[['nuit', 'Nuit'], ['jour', 'Jour'], ['auto', 'Auto']].map(([v, l]) => `<button role="radio" aria-checked="${prefs.theme === v}" data-act="set" data-k="theme" data-v="${v}">${T(l)}</button>`).join('')}</div>
     <p class="muted" style="font-size:12px;margin:8px 2px 0">${prayer ? T`Auto : jour de Fajr (${pt('Fajr')}) à Maghrib (${pt('Maghrib')}), nuit le reste du temps.` : T`Auto : jour de 6 h à 18 h, nuit le reste du temps.`}</p>
@@ -748,7 +773,7 @@ function profileView() {
 }
 
 // ---------- Cadres communs ----------
-const NAV = [['', 'Accueil', I.home], ['recherche', 'Rechercher', I.search], ['lire', 'Lire', I.book], ['profil', 'Profil', I.user]];
+const NAV = [['', 'Accueil', I.home], ['recitateurs', 'Récitateurs', I.mic], ['recherche', 'Rechercher', I.search], ['lire', 'Lire', I.book], ['profil', 'Profil', I.user]];
 function renderSide(route) {
   $('#side').innerHTML = `<span class="logo">${I.logo}NŪN</span>
     <nav>${NAV.map(([p, l, ic]) => `<a href="#/${p}" ${route === p ? 'aria-current="page"' : ''}>${ic}${T(l)}</a>`).join('')}</nav>
@@ -866,7 +891,7 @@ function renderVerseSheet(s, i) {
 const pushOv = (ov) => { if (history.state?.ov !== ov) history.pushState({ ov }, ''); };
 function openPlayer() {
   if (!st.r && !last) return;
-  st.open = true; renderPlayer(); pushOv('player');
+  st.open = true; renderPlayer(); pushOv('player'); wake();
   $('#player [data-act="close"]')?.focus();
 }
 function closePlayer() {
@@ -894,8 +919,8 @@ function render() {
   document.title = T`Nūn — Récitations du Coran`;
   $('#player').setAttribute('aria-label', T`Lecteur`);
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  route = ['recitateur', 'lire', 'recherche', 'profil'].includes(p) ? p : '';
-  $('#view').innerHTML = route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
+  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil'].includes(p) ? p : '';
+  $('#view').innerHTML = route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
   const navRoute = route === 'recitateur' ? '' : route;
   $('#view').classList.toggle('tinted', route === 'recitateur');
   $('#view').style.setProperty('--t', (RBY[a] || RECITERS[0]).tone);
@@ -1105,6 +1130,15 @@ function searchText(q) {
 }
 
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'rq') { // filtre de la page Récitateurs
+    const q = e.target.value.trim().toLowerCase();
+    let n = 0;
+    $$('#view .rtile').forEach((t) => { const on = !q || t.dataset.name.includes(q); t.hidden = !on; if (on && t.closest('#rall')) n++; });
+    $$('#view .rsec').forEach((h) => { h.hidden = !!q && h.nextElementSibling.id !== 'rall'; });
+    $$('#view .rgrid').forEach((g) => { if (g.id !== 'rall') g.hidden = !!q; });
+    $('#rnone').hidden = n > 0;
+    return;
+  }
   if (e.target.id !== 'q') return;
   const q = e.target.value;
   $('#slist').innerHTML = surahRows(e.target.dataset.r, q);
@@ -1142,6 +1176,70 @@ document.addEventListener('change', (e) => {
   refreshPrayer();
 });
 if (history.state?.ov) history.replaceState(null, ''); // état d'un ancien overlay conservé par un rechargement
+
+// ---------- Lecteur : concentration ----------
+// Pendant l'écoute, après 4 s sans geste, les boutons s'effacent : il ne reste que la sourate et le verset.
+// Le premier toucher, clic ou touche ne fait que les réafficher.
+let calmTimer = 0;
+function wake() {
+  const p = $('#player');
+  clearTimeout(calmTimer);
+  const was = p.classList.contains('calm');
+  p.classList.remove('calm');
+  if (st.open && st.r && !A().paused) calmTimer = setTimeout(() => { if (st.open && !A().paused && !$('#layer .sheet')) p.classList.add('calm'); }, 4000);
+  return was;
+}
+['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach((ev) => document.addEventListener(ev, () => { if (st.open) wake(); }, { passive: true, capture: true }));
+$('#player').addEventListener('click', (e) => { if (e.target.closest('#player') && $('#player').dataset.waking) { e.preventDefault(); e.stopPropagation(); } }, true);
+// Sur window : passe avant le réveil (document) pour savoir si les commandes étaient cachées au moment du toucher.
+window.addEventListener('pointerdown', () => { $('#player').dataset.waking = st.open && $('#player').classList.contains('calm') ? '1' : ''; }, true);
+players.forEach((p) => { p.addEventListener('play', () => { if (st.open) wake(); }); p.addEventListener('pause', () => { clearTimeout(calmTimer); $('#player').classList.remove('calm'); }); });
+
+// ---------- Télécommande (mode TV) ----------
+// Flèches : on passe à l'élément le plus proche dans la direction ; OK valide ; Retour revient en arrière.
+const BACK_KEYS = new Set(['GoBack', 'BrowserBack', 'Backspace']);
+function moveFocus(dir) {
+  const cur = document.activeElement && document.activeElement !== document.body ? document.activeElement.getBoundingClientRect() : null;
+  const cx = cur ? cur.left + cur.width / 2 : 0, cy = cur ? cur.top + cur.height / 2 : 0;
+  const isDir = (el) => { const r = el.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy; return dir === 'ArrowRight' ? dx > 4 : dir === 'ArrowLeft' ? dx < -4 : dir === 'ArrowDown' ? dy > 4 : dy < -4; };
+  // On cherche d'abord dans la zone où se trouve le focus (page, barre du bas, menu), puis ailleurs.
+  const zones = st.open ? [$('#player')] : $('#layer .sheet') ? [$('#layer .sheet')] : [$('#view'), $('#dock'), $('#side')];
+  const here = zones.find((z) => z.contains(document.activeElement)) || zones[0];
+  const pick = (scope) => $$('a[href], button:not([disabled]), select, input, [tabindex="0"]', scope).filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.height && !el.closest('[hidden]') && getComputedStyle(el).visibility !== 'hidden'; });
+  let els = pick(here);
+  if (!cur) return els[0]?.focus();
+  if (!els.some((el) => el !== document.activeElement && isDir(el))) els = zones.flatMap(pick);
+  let best = null, bd = Infinity;
+  for (const el of els) {
+    if (el === document.activeElement) continue;
+    if (!isDir(el)) continue;
+    const r = el.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+    const along = dir === 'ArrowLeft' || dir === 'ArrowRight' ? Math.abs(dx) : Math.abs(dy), across = dir === 'ArrowLeft' || dir === 'ArrowRight' ? Math.abs(dy) : Math.abs(dx);
+    const d = along + across * 2.5;
+    if (d < bd) { bd = d; best = el; }
+  }
+  // Au centre : l'élément n'est jamais caché sous la barre du bas.
+  if (best) { best.focus(); best.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+}
+document.addEventListener('keydown', (e) => {
+  const k = e.key, code = e.keyCode;
+  // Touches multimédia des télécommandes et claviers
+  if (k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause') { e.preventDefault(); return toggle(); }
+  if (k === 'MediaTrackNext' || k === 'MediaFastForward') { e.preventDefault(); return skipSurah(1); }
+  if (k === 'MediaTrackPrevious' || k === 'MediaRewind') { e.preventDefault(); return skipSurah(-1); }
+  if (!prefs.tv) return;
+  const typing = e.target.matches?.('input, select, textarea');
+  if ((BACK_KEYS.has(k) && !typing) || code === 10009 || code === 461) { // 10009 Tizen, 461 webOS
+    e.preventDefault();
+    if ($('#layer .sheet')) closeSheet(); else if (st.open) closePlayer(); else if (location.hash && location.hash !== '#/') history.back();
+    return;
+  }
+  if (k.startsWith('Arrow') && !typing) {
+    e.preventDefault();
+    if (st.open && $('#player').classList.contains('calm')) return; // la touche réaffiche seulement les commandes
+    moveFocus(k);
+  }
+}, true);
 
 // ---------- Gestes tactiles ----------
 // Lecteur : glisser vers le bas pour fermer, gauche/droite pour changer de verset.

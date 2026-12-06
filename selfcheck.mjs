@@ -16,7 +16,7 @@ console.log('ok : 114 sourates, 6236 versets,', RECITERS.length, 'récitateurs')
 const { EN } = await import('./i18n.js');
 const { i18nKeys } = await import('./i18n-keys.mjs');
 const { readFileSync } = await import('node:fs');
-const dynamic = ['Accueil', 'Rechercher', 'Lire', 'Profil', 'Verset par verset', 'Texte continu', 'Serré', 'Normal', 'Aéré', 'Standard', 'Hanafite', 'Nuit', 'Jour', 'Auto',
+const dynamic = ['Accueil', 'Récitateurs', 'Rechercher', 'Lire', 'Profil', 'Verset par verset', 'Texte continu', 'Serré', 'Normal', 'Aéré', 'Standard', 'Hanafite', 'Nuit', 'Jour', 'Auto',
   'Madd', 'Madd long', 'Ghunna', 'Ikhfa', 'Idgham', 'Iqlab', 'Qalqala', 'Muette', 'Méthode de calcul',
   'Officielle du pays (recommandé)', 'Turquie · Diyanet', 'Ligue islamique mondiale · 18°/17°', 'France · UOIF 12°', 'Umm al-Qura · La Mecque', 'Égypte', 'Maroc', 'Algérie', 'Tunisie', 'ISNA · Amérique du Nord',
   ...new Set(RECITERS.map((r) => r.country).filter(Boolean))];
@@ -31,4 +31,13 @@ for (const r of RECITERS) {
   if (r.files) assert.ok(Object.keys(r.files).every((k) => +k >= 1 && +k <= 114) && Object.keys(r.files).length, `fichiers invalides : ${r.id}`);
 }
 console.log('ok : chaque récitateur a une source audio');
+
+// app.js se charge vraiment comme module (node --check le lit en script et laisse passer certaines erreurs).
+const { execFileSync } = await import('node:child_process');
+const { copyFileSync, mkdtempSync } = await import('node:fs');
+const { tmpdir } = await import('node:os');
+const tmp = mkdtempSync(tmpdir() + '/nun-');
+copyFileSync(new URL('./app.js', import.meta.url), tmp + '/app.mjs');
+execFileSync(process.execPath, ['--check', tmp + '/app.mjs'], { stdio: 'inherit' });
+console.log('ok : app.js est un module valide');
 for (const r of RECITERS) if (r.have) assert.ok(r.have.length && r.have.every((s) => s >= 1 && s <= 114), `liste de sourates invalide : ${r.id}`);

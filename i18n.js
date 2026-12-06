@@ -71,6 +71,15 @@ export const EN = {
   'Retour': 'Back',
   'Navigation principale': 'Main navigation',
   'Tes voix': 'Your voices',
+  'Récitateurs': 'Reciters',
+  'Tout voir': 'See all',
+  '{} voix': '{} voices',
+  'Chercher une voix': 'Find a voice',
+  'Nom du récitateur': 'Reciter name',
+  'Toutes les voix': 'All voices',
+  'Aucune voix ne correspond.': 'No voice matches.',
+  'Mode TV': 'TV mode',
+  'Grand affichage et navigation à la télécommande (flèches, OK, retour)': 'Large display and remote-control navigation (arrows, OK, back)',
 
   // Liste des sourates, page récitateur, recherche
   'Écouter {}, sourate {}': 'Listen to {}, surah {}',
