@@ -668,7 +668,7 @@ function recitersView() {
     <label class="field" style="margin-top:20px">${I.search}<span class="sr">${T`Chercher une voix`}</span><input id="rq" type="search" placeholder="${T`Nom du récitateur`}" autocomplete="off"></label>
     ${mine.length ? `<h2 class="sec rsec">${T`Tes voix`}</h2><div class="rgrid">${mine.map(rtile).join('')}</div>` : ''}
     <h2 class="sec rsec">${T`Toutes les voix`}</h2>
-    <div class="rgrid" id="rall">${RECITERS.map(rtile).join('')}</div>
+    <div class="rgrid" id="rall">${[...RECITERS].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })).map(rtile).join('')}</div>
     <p class="empty" id="rnone" hidden>${T`Aucune voix ne correspond.`}</p>`;
 }
 function searchView() {
