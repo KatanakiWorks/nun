@@ -62,6 +62,7 @@ export const EN = {
   // Pays des récitateurs
   'Arabie saoudite': 'Saudi Arabia',
   'Koweït': 'Kuwait',
+  'Soudan': 'Sudan',
 
   // Navigation
   'Accueil': 'Home',

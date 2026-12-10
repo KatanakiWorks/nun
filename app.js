@@ -646,7 +646,7 @@ function reciterView(id) {
   return `
     <div class="rhero" style="--tone:${r.tone}">${portrait(r)}<span class="fade"></span>
       <div class="hero-bar">${backBtn('glass-btn')}<span style="display:flex;gap:8px"><button class="glass-btn" data-act="share-reciter" data-r="${r.id}" aria-label="${T`Partager ce récitateur`}">${I.share}</button><button class="glass-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></div>
-      <div class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, 'Hafs')}</small></div>
+      <div class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, r.riwaya || 'Hafs')}</small></div>
     </div>
     <div class="actions">
       <button class="btn-grad" data-act="play" data-r="${r.id}" data-s="${nextAvail(r.id, 0, 1)}">${I.play}${T`Tout écouter`}</button>
