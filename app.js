@@ -240,7 +240,9 @@ function getTimings(r, s) {
   return timingCache.get(k).catch(() => null);
 }
 // whole : audio en continu, activé par défaut (nouveau nom, pour ne pas reprendre l'ancien « cont: false » enregistré).
-const contOn = (r) => (!!RBY[r].full || !!RBY[r].files) && (prefs.whole || !RBY[r].folder); // sans audio verset par verset, toujours en continu
+// En continu seulement si l'enregistrement complet existe ; une voix qui existe verset par verset mais sans horaires
+// de versets (ni mp3quran ni calculés) est lue verset par verset, pour garder la synchro.
+const contOn = (r) => (!!RBY[r].full || !!RBY[r].files) && (prefs.whole || !RBY[r].folder) && !(RBY[r].folder && !RBY[r].read && !RBY[r].tdir);
 const dlKey = (r, s) => (contOn(r) ? `${r}:${s}:c` : `${r}:${s}`); // les deux formats audio se téléchargent séparément
 // La vitesse est remise à zéro à chaque changement de source : on la réapplique.
 const applyRate = () => players.forEach((p) => { p.defaultPlaybackRate = prefs.rate; p.playbackRate = prefs.rate; });
