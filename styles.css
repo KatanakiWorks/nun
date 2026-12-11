@@ -599,3 +599,30 @@ body:has(#layer .vsheet) #player .transport { opacity: 0; pointer-events: none; 
 
 /* Page d'un récitateur : le retour sorti du flux, partager et thème restent à droite */
 .view.tinted .hero-bar > span { margin-left: auto; }
+
+/* Onglets : 6 entrées */
+.tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tabs a { font-size: 9.5px; }
+.seg a { height: 40px; border-radius: 18px; color: var(--muted); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.seg a[aria-checked="true"] { background: var(--tab-on); color: var(--ink); }
+
+/* Plus et raccourcis de l'accueil */
+.plus-grid, .shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 18px; }
+.plus-card { position: relative; display: flex; flex-direction: column; gap: 4px; min-height: 120px; padding: 18px; border-radius: 24px; color: #fff6ec; background: linear-gradient(160deg, var(--tone) 0%, #120e0c 130%); overflow: hidden; }
+.plus-card svg { width: 26px; height: 26px; color: #f2b37a; margin-bottom: auto; }
+.plus-card b { font-size: 18px; letter-spacing: -.3px; }
+.plus-card small { font-size: 13px; color: rgba(255,246,236,.75); }
+.shortcuts .sc { min-height: 92px; }
+
+/* Adhkars */
+.dk-prog { height: 4px; margin-top: 16px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.dk-prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.dhikr { margin-top: 14px; padding: 18px; border-radius: 22px; background: var(--surface); transition: opacity .3s; }
+.dhikr.done { opacity: .55; }
+.dk-ar { margin: 0; font-family: 'Amiri', serif; font-size: calc(22px * var(--ts, 1)); line-height: 2; text-align: right; }
+.dk-ph { margin: 10px 0 0; font-size: calc(14px * var(--ts, 1)); line-height: 1.55; font-style: italic; color: var(--ink); opacity: .75; }
+.dk-tr { margin: 10px 0 0; font-size: calc(15px * var(--ts, 1)); line-height: 1.6; color: var(--muted); }
+.dk-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.dk-count { min-width: 96px; height: 56px; padding: 0 18px; border-radius: 28px; background: var(--grad); color: var(--on-grad); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.dk-count b { font-size: 22px; } .dk-count small { font-size: 13px; opacity: .75; } .dk-count svg { width: 18px; height: 18px; }
+.dk-count:active { transform: scale(.96); }

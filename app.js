@@ -1,5 +1,6 @@
 import { RECITERS, VERSES, NAMES_AR, NAMES_LATIN, surahTone, isMedinan, CREDITS } from './data.js';
 import { EN } from './i18n.js';
+import { ADHKAR_CATS, ADHKAR_FR } from './adhkar.js';
 
 // ---------- Outils ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -132,6 +133,8 @@ const I = {
   search: svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
   book: svg('<path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5"/>'),
   user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/>'),
+  grid: svg('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
@@ -608,6 +611,9 @@ function homeView() {
     <div class="row-head" style="margin-top:22px"><h2 class="sec" style="margin:0">${T`Récitateurs`}</h2><a class="seeall" href="#/recitateurs">${T`Tout voir`}</a></div>
     <section aria-label="${T`Récitateurs`}"><div class="carousel hide-sb" id="car">${cards}</div>
       <div class="dots" aria-hidden="true">${RECITERS.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div></section>
+    <div class="shortcuts">
+      <a class="plus-card sc" href="#/adhkar/matin-soir" style="--tone:#6b4a2d">${I.sun}<b>${isMorning() ? T`Adhkars du matin` : T`Adhkars du soir`}</b><small>${T`Hisn al-Muslim, avec compteur`}</small></a>
+    </div>
     ${shelf(T`Écoutés récemment`, recent)}
     ${shelf(T`Tes favoris`, [...favs].reverse().map((k) => { const [r, s] = k.split(':'); return { r, s: +s }; }))}
     ${prayerCard}
@@ -672,6 +678,75 @@ function recitersView() {
     <h2 class="sec rsec">${T`Toutes les voix`}</h2>
     <div class="rgrid" id="rall">${[...RECITERS].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })).map(rtile).join('')}</div>
     <p class="empty" id="rnone" hidden>${T`Aucune voix ne correspond.`}</p>`;
+}
+// ---------- Adhkars (Hisn al-Muslim) ----------
+const adhkarCache = new Map();
+const DHIKR_REPEAT = { 83: 7 }; // le texte indique « sept fois » alors que l'API note 1
+function getAdhkar(chap) {
+  if (!adhkarCache.has(chap)) {
+    const load = (l) => fetch(`https://www.hisnmuslim.com/api/${l}/${chap}.json`).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((t) => Object.values(JSON.parse(t.replace(/^\uFEFF/, '')))[0]);
+    const p = Promise.all([load('ar'), load('en')]).then(([ar, en]) => ar.map((a, k) => ({
+      id: a.ID, ar: a.ARABIC_TEXT.trim(), ph: (en[k]?.LANGUAGE_ARABIC_TRANSLATED_TEXT || '').trim(), en: (en[k]?.TRANSLATED_TEXT || '').replace(/\s+/g, ' ').trim(),
+      fr: ADHKAR_FR[a.ID] || '', n: DHIKR_REPEAT[a.ID] || a.REPEAT || 1, audio: String(a.AUDIO || '').replace(/^http:/, 'https:')
+    })));
+    adhkarCache.set(chap, p);
+    p.catch(() => adhkarCache.delete(chap));
+  }
+  return adhkarCache.get(chap);
+}
+// Compteurs du jour : remis à zéro chaque jour.
+let dhikrDay = ls.get('nun.dhikr', { d: '', c: {} });
+const dhikrCount = (id) => (dhikrDay.d === today() ? dhikrDay.c[id] || 0 : 0);
+function addDhikr(id, n) {
+  if (dhikrDay.d !== today()) dhikrDay = { d: today(), c: {} };
+  dhikrDay.c[id] = Math.min(n, (dhikrDay.c[id] || 0) + 1);
+  ls.set('nun.dhikr', dhikrDay);
+  return dhikrDay.c[id];
+}
+// Le matin jusqu'à l'Asr, puis le soir : la carte de l'accueil le dit.
+const isMorning = () => { const m = nowMin(); return prayer ? m < toMin(pt('Asr')) && m >= toMin(pt('Fajr')) - 60 : m >= 240 && m < 900; };
+const dhikrAudio = new Audio();
+function adhkarView(cat) {
+  const c = ADHKAR_CATS.find(([k]) => k === cat) || ADHKAR_CATS[0];
+  return `
+    <div class="top">${backBtn()}<span></span></div>
+    <h1 class="two" style="margin-top:16px">${T`Adhkars`}<br><span>${T(c[2])}</span></h1>
+    <div class="seg" role="tablist" style="margin-top:18px">${ADHKAR_CATS.map(([k, , l]) => `<a role="tab" aria-selected="${k === c[0]}" aria-checked="${k === c[0]}" href="#/adhkar/${k}">${T(l)}</a>`).join('')}</div>
+    <div class="dk-prog" aria-hidden="true"><i id="dkprog"></i></div>
+    <div id="dlist" data-chap="${c[1]}"><p class="spin">${T`Chargement…`}</p></div>
+    <button class="btn-line" data-act="dhikr-reset" style="margin-top:18px">${T`Remettre les compteurs à zéro`}</button>
+    <p class="credits">${T`Arabe, phonétique, anglais et audio : Hisn al-Muslim (hisnmuslim.com). Traduction française proposée par Nūn.`}</p>`;
+}
+const dhikrCard = (x) => {
+  const k = dhikrCount(x.id), done = k >= x.n;
+  return `<article class="dhikr ${done ? 'done' : ''}" data-id="${x.id}">
+    <p class="dk-ar" lang="ar" dir="rtl">${esc(x.ar)}</p>
+    ${prefs.ph && x.ph ? `<p class="dk-ph">${esc(x.ph)}</p>` : ''}
+    ${prefs.tr ? `<p class="dk-tr">${esc(prefs.ui === 'en' ? x.en : x.fr || x.en)}</p>` : ''}
+    <div class="dk-bar">
+      ${x.audio ? `<button class="chip" data-act="dhikr-play" data-src="${x.audio}" aria-label="${T`Écouter`}">${I.play}${T`Écouter`}</button>` : '<span></span>'}
+      <button class="dk-count" data-act="dhikr" data-id="${x.id}" data-n="${x.n}" aria-label="${T`Compter`} ${k} / ${x.n}">${done ? I.check : ''}<b>${k}</b><small>/ ${x.n}</small></button>
+    </div></article>`;
+};
+function fillAdhkar() {
+  const box = $('#dlist');
+  if (!box) return;
+  getAdhkar(+box.dataset.chap).then((list) => {
+    if (!box.isConnected) return;
+    box.innerHTML = list.map(dhikrCard).join('');
+    dhikrProgress();
+  }).catch(() => { if (box.isConnected) box.innerHTML = `<p class="empty">${T`Les adhkars demandent une connexion la première fois.`}</p>`; });
+}
+function dhikrProgress() {
+  const cards = $$('#dlist .dhikr'), done = cards.filter((c) => c.classList.contains('done')).length;
+  const bar = $('#dkprog'); if (bar) bar.style.width = (cards.length ? (done / cards.length) * 100 : 0) + '%';
+}
+function plusView() {
+  return `
+    <h1 class="two" style="margin-top:24px">${T`Plus`}<br><span>${T`pour le cœur et l'esprit`}</span></h1>
+    <div class="plus-grid">
+      <a class="plus-card" href="#/adhkar/matin-soir" style="--tone:#6b4a2d">${I.sun}<b>${T`Adhkars`}</b><small>${T`Matin, soir et après la prière, avec compteur et audio`}</small></a>
+    </div>`;
 }
 function searchView() {
   return `
@@ -808,7 +883,7 @@ function profileView() {
 }
 
 // ---------- Cadres communs ----------
-const NAV = [['', 'Accueil', I.home], ['recitateurs', 'Récitateurs', I.mic], ['recherche', 'Rechercher', I.search], ['lire', 'Lire', I.book], ['profil', 'Profil', I.user]];
+const NAV = [['', 'Accueil', I.home], ['recitateurs', 'Récitateurs', I.mic], ['recherche', 'Rechercher', I.search], ['lire', 'Lire', I.book], ['plus', 'Plus', I.grid], ['profil', 'Profil', I.user]];
 function renderSide(route) {
   $('#side').innerHTML = `<span class="logo">${I.logo}NŪN</span>
     <nav>${NAV.map(([p, l, ic]) => `<a href="#/${p}" ${route === p ? 'aria-current="page"' : ''}>${ic}${T(l)}</a>`).join('')}</nav>
@@ -960,9 +1035,9 @@ function render() {
   document.title = T`Nūn — Récitations du Coran`;
   $('#player').setAttribute('aria-label', T`Lecteur`);
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil'].includes(p) ? p : '';
-  $('#view').innerHTML = route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
-  const navRoute = route === 'recitateur' ? '' : route;
+  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus'].includes(p) ? p : '';
+  $('#view').innerHTML = route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
+  const navRoute = route === 'recitateur' ? '' : route === 'adhkar' ? 'plus' : route;
   $('#view').classList.toggle('tinted', route === 'recitateur');
   $('#view').classList.toggle('pview', route === 'profil'); // Profil : réglages en listes groupées
   $('#view').style.setProperty('--t', (RBY[a] || RECITERS[0]).tone);
@@ -970,6 +1045,7 @@ function render() {
   renderDock(navRoute);
   renderPlayer();
   if (route === 'lire') fillRead();
+  if (route === 'adhkar') fillAdhkar();
   if (route === '') { setupCarousel(); fillVerseOfDay(); }
   if (route === 'profil' && navigator.storage?.estimate) navigator.storage.estimate().then(({ usage }) => { const el = $('#storage'); if (el) el.textContent = T`${downloaded.size} sourate(s) · ${(usage / 1048576).toFixed(0)} Mo utilisés`; });
 }
@@ -1145,6 +1221,18 @@ document.addEventListener('click', async (e) => {
     case 'khatm-reset':
       if (confirm(T('Recommencer ta khatma ? Les sourates cochées seront décochées.'))) { khatm.clear(); ls.set('nun.khatm', []); render(); }
       break;
+    case 'dhikr': {
+      const n = +d.n, k = addDhikr(+d.id, n), card = el.closest('.dhikr');
+      el.querySelector('b').textContent = k;
+      if (k >= n && !card.classList.contains('done')) { card.classList.add('done'); el.insertAdjacentHTML('afterbegin', I.check); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); dhikrProgress(); }
+      else if (navigator.vibrate) navigator.vibrate(8);
+      break;
+    }
+    case 'dhikr-play':
+      if (dhikrAudio.src === d.src && !dhikrAudio.paused) { dhikrAudio.pause(); break; }
+      A().pause(); dhikrAudio.src = d.src; dhikrAudio.play().catch(() => toast(T('Audio indisponible. Vérifie ta connexion ou télécharge la sourate pour l’écouter hors-ligne.')));
+      break;
+    case 'dhikr-reset': dhikrDay = { d: today(), c: {} }; ls.set('nun.dhikr', dhikrDay); fillAdhkar(); break;
     case 'sheet': renderSheet(); break;
     case 'close-sheet': closeSheet(); break;
   }
