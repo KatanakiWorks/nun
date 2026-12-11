@@ -466,7 +466,9 @@ function cardLayout(ctx, v, W, avail) {
   return null;
 }
 async function drawCard(s, i) {
-  const v = (await getSurah(s))[i];
+  return drawTextCard((await getSurah(s))[i], `سورة ${NAMES_AR[s - 1]}`, `${NAMES_LATIN[s - 1].toUpperCase()} · ${s}:${i + 1}`, surahTone(s));
+}
+async function drawTextCard(v, headAr, headLat, tone) {
   await Promise.all(["56px 'Amiri Quran'", '40px Amiri', "400 34px 'Bricolage Grotesque'", "700 30px 'Bricolage Grotesque'"].map((f) => document.fonts.load(f).catch(() => {})));
   const W = 1080, c = document.createElement('canvas'), ctx = c.getContext('2d');
   const TOP = 300, BOTTOM = 230;
@@ -474,6 +476,7 @@ async function drawCard(s, i) {
   if (!L) { H = 1920; L = cardLayout(ctx, v, W, H - TOP - BOTTOM); }
   if (!L) { // verset très long : plus petite taille, traduction coupée proprement
     ctx.font = AR_FONT(34); const aL = wrap(ctx, v.ar, W - 230);
+    if (aL.length > 14) { aL.length = 14; aL[13] = '… ' + aL[13]; } // hadith très long : l'arabe est coupé aussi
     ctx.font = LAT_FONT(24); const room = Math.max(2, Math.floor((H - TOP - BOTTOM - aL.length * 34 * 1.95 - 110) / 36));
     const tL = wrap(ctx, v.fr, W - 240); if (tL.length > room) { tL.length = room; tL[room - 1] = tL[room - 1].replace(/\s*\S*$/, ' …'); }
     L = { ar: 34, tr: 24, aL, tL, h: aL.length * 34 * 1.95 + 110 + tL.length * 36 };
@@ -481,7 +484,7 @@ async function drawCard(s, i) {
   c.width = W; c.height = H;
   // Fond : couleur de la sourate, lumière douce en haut
   const g = ctx.createLinearGradient(0, 0, W * 0.35, H);
-  g.addColorStop(0, surahTone(s)); g.addColorStop(1, '#0d0a08');
+  g.addColorStop(0, tone); g.addColorStop(1, '#0d0a08');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W * 0.5, 0, 0, W * 0.5, 0, 900);
   glow.addColorStop(0, 'rgba(255,220,180,.22)'); glow.addColorStop(1, 'rgba(255,220,180,0)');
@@ -489,9 +492,9 @@ async function drawCard(s, i) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   // En-tête : sourate en arabe, puis référence latine espacée
   ctx.direction = 'rtl'; ctx.fillStyle = 'rgba(255,240,226,.82)'; ctx.font = '44px Amiri, serif';
-  ctx.fillText(`سورة ${NAMES_AR[s - 1]}`, W / 2, 150);
+  ctx.fillText(headAr, W / 2, 150);
   ctx.direction = 'ltr'; ctx.fillStyle = '#f2b37a'; ctx.font = LAT_FONT(24, 700);
-  ctx.letterSpacing = '4px'; ctx.fillText(`${NAMES_LATIN[s - 1].toUpperCase()} · ${s}:${i + 1}`, W / 2, 200); ctx.letterSpacing = '0px';
+  ctx.letterSpacing = '4px'; ctx.fillText(headLat, W / 2, 200); ctx.letterSpacing = '0px';
   // Verset, centré verticalement dans la zone libre
   let y = TOP + (H - TOP - BOTTOM - L.h) / 2 + L.ar;
   ctx.direction = 'rtl'; ctx.fillStyle = '#fff6ec'; ctx.font = AR_FONT(L.ar);
@@ -511,17 +514,17 @@ async function drawCard(s, i) {
   return c;
 }
 if (location.hostname === 'localhost') window.nunCard = async (s, i) => (await drawCard(s, i)).toDataURL('image/png'); // aperçu en test local
-async function verseCard(s, i) {
-  const c = await drawCard(s, i);
+async function verseCard(s, i) { return saveCard(await drawCard(s, i), `nun-${s}-${i + 1}.png`, T('Image du verset enregistrée.')); }
+async function saveCard(c, name, done) {
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-  const file = new File([blob], `nun-${s}-${i + 1}.png`, { type: 'image/png' });
+  const file = new File([blob], name, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: 'Nūn' }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast(T('Image du verset enregistrée.'));
+  toast(done);
 }
 
 function toggleMark(s, i) {
@@ -613,6 +616,7 @@ function homeView() {
       <div class="dots" aria-hidden="true">${RECITERS.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div></section>
     <div class="shortcuts">
       <a class="plus-card sc" href="#/adhkar/matin-soir" style="--tone:#6b4a2d">${I.sun}<b>${isMorning() ? T`Adhkars du matin` : T`Adhkars du soir`}</b><small>${T`Hisn al-Muslim, avec compteur`}</small></a>
+      <a class="plus-card sc" href="#/hadiths" style="--tone:#4b3a2a">${I.book}<b>${T`Hadiths`}</b><small>${T`Nawawi, Bukhari, Muslim`}</small></a>
     </div>
     ${shelf(T`Écoutés récemment`, recent)}
     ${shelf(T`Tes favoris`, [...favs].reverse().map((k) => { const [r, s] = k.split(':'); return { r, s: +s }; }))}
@@ -625,6 +629,16 @@ function homeView() {
         <button class="btn-grad" data-act="playv" data-s="${vd.s}" data-i="${vd.i}">${I.play}${T`Écouter`}</button>
         <button class="btn-glass" data-act="card" data-s="${vd.s}" data-i="${vd.i}">${I.image}${T`Image`}</button>
         <button class="btn-glass" data-act="verse" data-s="${vd.s}" data-i="${vd.i}" aria-label="${T`Plus d'actions`}">${I.share}</button>
+      </div>
+    </section>
+    <section class="vday hday" style="--tone:#4b3a2a" aria-label="${T`Hadith du jour`}">
+      <p class="vday-k">${T`Hadith du jour`} · ${T`An-Nawawi`} ${hadithOfDay()}</p>
+      <p class="vday-ar hd-ar" lang="ar" dir="rtl" id="hday-ar">…</p>
+      <p class="vday-fr" id="hday-tr"></p>
+      <div class="vday-act">
+        <a class="btn-grad" href="#/hadiths/nawawi">${I.book}${T`Les 40`}</a>
+        <button class="btn-glass" data-act="hcard" data-c="nawawi" data-n="${hadithOfDay()}">${I.image}${T`Image`}</button>
+        <button class="btn-glass" data-act="hfav" data-c="nawawi" data-n="${hadithOfDay()}" aria-pressed="${isHfav('nawawi', hadithOfDay())}" aria-label="${T`Ajouter aux favoris`}">${I.heart}</button>
       </div>
     </section>`;
 }
@@ -741,11 +755,94 @@ function dhikrProgress() {
   const cards = $$('#dlist .dhikr'), done = cards.filter((c) => c.classList.contains('done')).length;
   const bar = $('#dkprog'); if (bar) bar.style.width = (cards.length ? (done / cards.length) * 100 : 0) + '%';
 }
+// ---------- Hadiths (fawazahmed0/hadith-api, domaine public) ----------
+const HB = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions';
+const HCOLS = { nawawi: ['Les 40 hadiths de an-Nawawi', 'الأربعون النووية'], bukhari: ['Sahih al-Bukhari', 'صحيح البخاري'], muslim: ['Sahih Muslim', 'صحيح مسلم'] };
+const hlang = () => (prefs.ui === 'en' ? 'eng' : 'fra');
+const jsonCache = new Map();
+const getJSON = (url) => {
+  if (!jsonCache.has(url)) { const p = fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))); jsonCache.set(url, p); p.catch(() => jsonCache.delete(url)); }
+  return jsonCache.get(url);
+};
+const hBooks = () => getJSON('hadith-books.json');
+const hclean = (t) => String(t || '').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim(); // la source contient parfois des <br>
+const hmem = new Map(); // c:n -> hadith affiché, pour les favoris et les images
+function hSection(c, sec) {
+  return Promise.all([getJSON(`${HB}/ara-${c}/sections/${sec}.min.json`), getJSON(`${HB}/${hlang()}-${c}/sections/${sec}.min.json`)]).then(([a, t]) => {
+    const tr = new Map(t.hadiths.map((h) => [h.hadithnumber, hclean(h.text)]));
+    return a.hadiths.filter((h) => h.text || tr.get(h.hadithnumber)).map((h) => ({ c, n: h.hadithnumber, ar: hclean(h.text), tr: tr.get(h.hadithnumber) || '' }));
+  });
+}
+let hfav = ls.get('nun.hfav', []);
+const isHfav = (c, n) => hfav.some((h) => h.c === c && h.n === n);
+const hadithCard = (h) => {
+  hmem.set(h.c + ':' + h.n, h);
+  const on = isHfav(h.c, h.n);
+  return `<article class="dhikr hadith">
+    <p class="hd-ref">${esc(T(HCOLS[h.c][0]))} · ${h.n}</p>
+    ${h.ar ? `<p class="dk-ar hd-ar" lang="ar" dir="rtl">${esc(h.ar)}</p>` : ''}
+    ${h.tr ? `<p class="dk-tr">${esc(h.tr)}</p>` : ''}
+    <div class="dk-bar"><span></span><div class="hd-act">
+      <button class="chip" data-act="hfav" data-c="${h.c}" data-n="${h.n}" aria-pressed="${on}" aria-label="${on ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${I.heart}</button>
+      ${h.ar ? `<button class="chip" data-act="hcard" data-c="${h.c}" data-n="${h.n}">${I.image}${T`Image`}</button>` : ''}
+    </div></div></article>`;
+};
+function hadithsView(c, sec) {
+  const back = `<div class="top">${backBtn()}<span></span></div>`;
+  if (c === 'favoris') return `${back}<h1 class="two" style="margin-top:16px">${T`Hadiths`}<br><span>${T`Tes favoris`}</span></h1>
+    <div id="hlist">${hfav.length ? [...hfav].reverse().map(hadithCard).join('') : `<p class="empty">${T`Touche le cœur sous un hadith pour le garder ici.`}</p>`}</div>`;
+  if (HCOLS[c]) {
+    const head = `${back}<h1 class="two" style="margin-top:16px">${esc(T(HCOLS[c][0]))}<br><span lang="ar" dir="rtl">${HCOLS[c][1]}</span></h1>`;
+    if (c === 'nawawi' || sec) return `${head}<div id="hlist" data-c="${c}" data-sec="${sec || 1}"><p class="spin">${T`Chargement…`}</p></div>${hcredit}`;
+    return `${head}
+      <form class="hsearch" id="hform" role="search"><input id="hq" type="search" placeholder="${T`Chercher un mot dans ce recueil`}" aria-label="${T`Chercher un mot dans ce recueil`}" enterkeyhint="search"></form>
+      <div id="hlist" data-c="${c}"><p class="spin">${T`Chargement…`}</p></div>${hcredit}`;
+  }
+  return `${back}<h1 class="two" style="margin-top:16px">${T`Hadiths`}<br><span>${T`paroles du Prophète ﷺ`}</span></h1>
+    <div class="plus-grid">${Object.entries(HCOLS).map(([k, [n, ar]]) => `<a class="plus-card" href="#/hadiths/${k}" style="--tone:#4b3a2a"><span class="hd-ar-t" lang="ar" dir="rtl">${ar}</span><b>${esc(T(n))}</b></a>`).join('')}
+      <a class="plus-card" href="#/hadiths/favoris" style="--tone:#5a2f2f">${I.heart}<b>${T`Tes favoris`}</b><small>${T`${hfav.length} hadith(s)`}</small></a></div>${hcredit}`;
+}
+const hcredit = `<p class="credits">${'Hadith API (fawazahmed0), domaine public.'}</p>`;
+function fillHadiths() {
+  const box = $('#hlist');
+  if (!box || !box.dataset.c) return;
+  const { c } = box.dataset, fail = () => { if (box.isConnected) box.innerHTML = `<p class="empty">${T`Les hadiths demandent une connexion la première fois.`}</p>`; };
+  if (box.dataset.sec) return hSection(c, box.dataset.sec).then((l) => { if (box.isConnected) box.innerHTML = l.map(hadithCard).join(''); }).catch(fail);
+  hBooks().then((b) => {
+    if (!box.isConnected) return;
+    box.innerHTML = `<div class="hbooks">${b[c].map(([k, t, f, l]) => `<a class="srow" href="#/hadiths/${c}/${k}"><span class="n">${k}</span><span class="t"><b>${esc(t)}</b><small>${T`Hadiths ${f} à ${l}`}</small></span><span></span></a>`).join('')}</div>`;
+  }).catch(fail);
+  $('#hform').addEventListener('submit', (e) => { e.preventDefault(); hSearch(c, $('#hq').value); });
+}
+const fold = (x) => x.normalize('NFD').replace(/[̀-ًͯ-ْٰ]/g, '').toLowerCase();
+async function hSearch(c, q) {
+  const box = $('#hlist'); q = fold(q.trim());
+  if (!q || q.length < 2) return fillHadiths();
+  box.innerHTML = `<p class="spin">${T`Recherche dans tout le recueil…`}</p>`;
+  try {
+    const ar = /[؀-ۿ]/.test(q), ed = await getJSON(`${HB}/${ar ? 'ara' : hlang()}-${c}.min.json`);
+    const hits = ed.hadiths.filter((h) => h.text && fold(h.text).includes(q)).slice(0, 50);
+    if (!box.isConnected) return;
+    box.innerHTML = hits.length ? `<p class="hd-count">${T`${hits.length === 50 ? '50+' : hits.length} résultat(s)`}</p>` + hits.map((h) => hadithCard({ c, n: h.hadithnumber, ar: ar ? hclean(h.text) : '', tr: ar ? '' : hclean(h.text) })).join('') : `<p class="empty">${T`Aucun hadith trouvé.`}</p>`;
+  } catch { if (box.isConnected) box.innerHTML = `<p class="empty">${T`Les hadiths demandent une connexion la première fois.`}</p>`; }
+}
+// Hadith du jour : un des 42 hadiths d'an-Nawawi, le même pour tout le monde ce jour-là.
+const hadithOfDay = () => (Math.floor(Date.parse(today()) / 86400000) % 42) + 1;
+function fillHadithOfDay() {
+  const n = hadithOfDay();
+  hSection('nawawi', 1).then((l) => {
+    const h = l.find((x) => x.n === n), ar = $('#hday-ar'), tr = $('#hday-tr');
+    if (!h || !ar) return;
+    hmem.set('nawawi:' + n, h);
+    ar.textContent = h.ar; tr.textContent = h.tr;
+  }).catch(() => { const ar = $('#hday-ar'); if (ar) ar.textContent = T('Disponible avec une connexion.'); });
+}
 function plusView() {
   return `
     <h1 class="two" style="margin-top:24px">${T`Plus`}<br><span>${T`pour le cœur et l'esprit`}</span></h1>
     <div class="plus-grid">
       <a class="plus-card" href="#/adhkar/matin-soir" style="--tone:#6b4a2d">${I.sun}<b>${T`Adhkars`}</b><small>${T`Matin, soir et après la prière, avec compteur et audio`}</small></a>
+      <a class="plus-card" href="#/hadiths" style="--tone:#4b3a2a">${I.book}<b>${T`Hadiths`}</b><small>${T`Les 40 d'an-Nawawi, Bukhari et Muslim, avec recherche`}</small></a>
     </div>`;
 }
 function searchView() {
@@ -1035,9 +1132,9 @@ function render() {
   document.title = T`Nūn — Récitations du Coran`;
   $('#player').setAttribute('aria-label', T`Lecteur`);
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus'].includes(p) ? p : '';
-  $('#view').innerHTML = route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
-  const navRoute = route === 'recitateur' ? '' : route === 'adhkar' ? 'plus' : route;
+  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths'].includes(p) ? p : '';
+  $('#view').innerHTML = route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
+  const navRoute = route === 'recitateur' ? '' : route === 'adhkar' || route === 'hadiths' ? 'plus' : route;
   $('#view').classList.toggle('tinted', route === 'recitateur');
   $('#view').classList.toggle('pview', route === 'profil'); // Profil : réglages en listes groupées
   $('#view').style.setProperty('--t', (RBY[a] || RECITERS[0]).tone);
@@ -1046,7 +1143,8 @@ function render() {
   renderPlayer();
   if (route === 'lire') fillRead();
   if (route === 'adhkar') fillAdhkar();
-  if (route === '') { setupCarousel(); fillVerseOfDay(); }
+  if (route === 'hadiths') fillHadiths();
+  if (route === '') { setupCarousel(); fillVerseOfDay(); fillHadithOfDay(); }
   if (route === 'profil' && navigator.storage?.estimate) navigator.storage.estimate().then(({ usage }) => { const el = $('#storage'); if (el) el.textContent = T`${downloaded.size} sourate(s) · ${(usage / 1048576).toFixed(0)} Mo utilisés`; });
 }
 
@@ -1232,6 +1330,23 @@ document.addEventListener('click', async (e) => {
       if (dhikrAudio.src === d.src && !dhikrAudio.paused) { dhikrAudio.pause(); break; }
       A().pause(); dhikrAudio.src = d.src; dhikrAudio.play().catch(() => toast(T('Audio indisponible. Vérifie ta connexion ou télécharge la sourate pour l’écouter hors-ligne.')));
       break;
+    case 'hfav': {
+      const c = d.c, n = +d.n, h = hmem.get(c + ':' + n);
+      if (isHfav(c, n)) { hfav = hfav.filter((x) => !(x.c === c && x.n === n)); toast(T('Retiré des favoris.')); }
+      else if (h) { hfav.push({ c, n, ar: h.ar, tr: h.tr }); toast(T('Ajouté aux favoris.')); }
+      else break;
+      ls.set('nun.hfav', hfav);
+      el.setAttribute('aria-pressed', isHfav(c, n));
+      break;
+    }
+    case 'hcard': {
+      const h = hmem.get(d.c + ':' + d.n);
+      if (!h) break;
+      toast(T('Création de l’image…'));
+      drawTextCard({ ar: h.ar, fr: h.tr }, HCOLS[d.c][1], `${HCOLS[d.c][0].toUpperCase()} · ${d.n}`, '#4b3a2a')
+        .then((cv) => saveCard(cv, `nun-hadith-${d.c}-${d.n}.png`, T('Image du hadith enregistrée.'))).catch(() => toast(T('Impossible de créer l’image.')));
+      break;
+    }
     case 'dhikr-reset': dhikrDay = { d: today(), c: {} }; ls.set('nun.dhikr', dhikrDay); fillAdhkar(); break;
     case 'sheet': renderSheet(); break;
     case 'close-sheet': closeSheet(); break;

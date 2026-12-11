@@ -1,8 +1,8 @@
 // Service worker : l'app et les textes déjà ouverts restent disponibles hors-ligne.
 // L'audio n'est pas géré ici : l'app le range elle-même dans le cache « nun-audio » quand on télécharge une sourate.
-const SHELL = 'nun-shell-v38';
+const SHELL = 'nun-shell-v39';
 const ASSETS = [
-  './', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'adhkar.js', 'data.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'adhkar.js', 'hadith-books.json', 'data.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'portraits/alafasy.webp', 'portraits/husary.webp', 'portraits/muaiqly.webp',
   'portraits/dosari.webp', 'portraits/ghamdi.webp', 'portraits/minshawi.webp',
@@ -27,6 +27,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.hostname === 'api.alquran.cloud') return e.respondWith(networkFirst(req, 'nun-text'));
   if (url.hostname === 'www.hisnmuslim.com' && url.pathname.startsWith('/api/')) return e.respondWith(networkFirst(req, 'nun-text')); // adhkars : disponibles hors-ligne une fois ouverts
+  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/gh/fawazahmed0/hadith-api@')) return e.respondWith(cacheFirst(req, 'nun-text')); // hadiths : ne changent pas
   if (url.hostname === 'www.mp3quran.net') return e.respondWith(cacheFirst(req, 'nun-text')); // horaires des versets : ils ne changent pas
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') return e.respondWith(cacheFirst(req, 'nun-fonts'));
   if (url.origin === self.location.origin) return e.respondWith(networkFirst(req, SHELL));

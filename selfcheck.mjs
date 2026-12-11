@@ -16,7 +16,7 @@ console.log('ok : 114 sourates, 6236 versets,', RECITERS.length, 'récitateurs')
 const { EN } = await import('./i18n.js');
 const { i18nKeys } = await import('./i18n-keys.mjs');
 const { readFileSync } = await import('node:fs');
-const dynamic = ['Matin et soir', 'Après la prière', 'Plus', 'Accueil', 'Récitateurs', 'Rechercher', 'Lire', 'Profil', 'Verset par verset', 'Texte continu', 'Serré', 'Normal', 'Aéré', 'Standard', 'Hanafite', 'Nuit', 'Jour', 'Auto',
+const dynamic = ['Les 40 hadiths de an-Nawawi', 'Sahih al-Bukhari', 'Sahih Muslim', 'Matin et soir', 'Après la prière', 'Plus', 'Accueil', 'Récitateurs', 'Rechercher', 'Lire', 'Profil', 'Verset par verset', 'Texte continu', 'Serré', 'Normal', 'Aéré', 'Standard', 'Hanafite', 'Nuit', 'Jour', 'Auto',
   'Madd', 'Madd long', 'Ghunna', 'Ikhfa', 'Idgham', 'Iqlab', 'Qalqala', 'Muette', 'Méthode de calcul',
   'Officielle du pays (recommandé)', 'Turquie · Diyanet', 'Ligue islamique mondiale · 18°/17°', 'France · UOIF 12°', 'Umm al-Qura · La Mecque', 'Égypte', 'Maroc', 'Algérie', 'Tunisie', 'ISNA · Amérique du Nord',
   ...new Set(RECITERS.map((r) => r.country).filter(Boolean))];
