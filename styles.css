@@ -232,8 +232,8 @@ svg { display: block; }
 .pselect { width: 100%; color: var(--ink); font: inherit; font-size: 15px; border: 0; appearance: auto; }
 
 /* Couleur du récitateur sur les commandes de lecture (lecteur, mini-lecteur, page du récitateur) */
-html[data-rt] #dock, html[data-rt] #player { --t: var(--rt); }
-#view.tinted, html[data-rt] #dock, html[data-rt] #player {
+html[data-rt] .mini, html[data-rt] #player { --t: var(--rt); }
+#view.tinted, html[data-rt] .mini, html[data-rt] #player {
   --accent: color-mix(in oklab, var(--t) 42%, #fff);
   --amber: color-mix(in oklab, var(--t) 42%, #fff);
   --grad: color-mix(in oklab, var(--t) 42%, #fff);
@@ -241,13 +241,10 @@ html[data-rt] #dock, html[data-rt] #player { --t: var(--rt); }
   --btn-glow: color-mix(in oklab, var(--t) 50%, transparent);
   --soft: color-mix(in oklab, var(--t) 24%, transparent);
 }
-html[data-rt] #dock { --mini: color-mix(in oklab, var(--t) 45%, var(--bg)); }
-[data-theme="jour"] #view.tinted, html[data-theme="jour"][data-rt] #dock, html[data-theme="jour"][data-rt] #player {
+[data-theme="jour"] #view.tinted, html[data-theme="jour"][data-rt] .mini, html[data-theme="jour"][data-rt] #player {
   --accent: color-mix(in oklab, var(--t) 88%, #000);
   --amber: color-mix(in oklab, var(--t) 88%, #000);
 }
-html[data-theme="jour"][data-rt] #dock { --mini: color-mix(in oklab, var(--t) 22%, var(--bg)); }
-html[data-rt] .mini .t small { color: var(--ink); opacity: .7; }
 
 /* Deux pochettes : mecquoise (sable) et médinoise (vert) */
 .art.mk { --glowc: 255, 210, 160; --deep: #22130a; }
@@ -309,7 +306,16 @@ html.tv .tabs a, html.tv .side nav a { font-size: 14px; }
 .tabs a { gap: 3px; font-size: 10px; font-weight: 500; letter-spacing: .1px; }
 .tabs a svg { width: 25px; height: 25px; }
 .tabs a[aria-current="page"] { color: var(--accent); font-weight: 600; }
-.mini { margin-bottom: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.mini .face { flex: 0 0 42px; height: 42px; border-radius: 50%; overflow: hidden; background: var(--t); } .mini .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; }
+@media (max-width: 959px) {
+  /* Lecture et menu : une seule surface, la progression court sur son bord */
+  .dock:has(.mini:not([hidden])) { background: color-mix(in oklab, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); }
+  .dock:has(.mini:not([hidden])) .tabs { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-top: 0; padding-top: 0; }
+  .mini { height: 64px; margin: 0; padding: 0 10px 0 20px; gap: 12px; border-radius: 0; background: none; overflow: visible; }
+  .mini .t b { font-size: 16px; font-weight: 650; letter-spacing: -.01em; } .mini .t small { font-size: 13px; }
+  .mini .pp { width: 48px; height: 48px; color: var(--accent); } .mini .pp svg { width: 26px; height: 26px; }
+  .mini .bar { left: 0; right: 0; top: 0; bottom: auto; height: 1.5px; } .mini .bar i { height: 100%; box-shadow: 0 0 10px var(--amber); }
+}
 
 /* Profil : listes groupées (blocs arrondis, séparateurs fins), comme les réglages du système */
 .pview .swrow { background: var(--surface); padding: 0 16px; border-bottom: .5px solid var(--line); }
@@ -418,14 +424,15 @@ svg text { font: 13px 'Bricolage Grotesque', sans-serif; }
 .field input { font-size: 18px; }
 .srow { min-height: 66px; } .srow .t b { font-size: 17px; font-weight: 650; } .srow .t small { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srow .n { color: var(--accent); font-size: 14px; }
-.hbooks { margin-top: 18px; } .hbooks .srow { grid-template-columns: 44px minmax(0, 1fr); border-top: 1px solid var(--line); }
+.hbooks { margin-top: 18px; } .hbooks .srow { grid-template-columns: 44px minmax(0, 1fr) auto; border-top: 1px solid var(--line); }
+.hbooks .srow > svg, .hday small svg, .scene b svg, .plaques b svg { color: var(--accent); width: 18px; height: 18px; } .hday small, .plaques b { display: flex; align-items: center; gap: 4px; } .plaques b { justify-content: center; } .plaques b svg { width: 14px; height: 14px; margin: 0 -8px 0 -2px; }
 
 /* Lignes : un titre, un état, un filet */
 .lignes { margin-top: 28px; border-bottom: 1px solid var(--line); }
 .ligne { width: 100%; min-height: 74px; padding: 14px 0; display: flex; align-items: center; gap: 16px; text-align: left; border-top: 1px solid var(--line); }
 .ligne > span:first-child { flex: 1; min-width: 0; }
 .ligne b { display: block; font-size: 18px; font-weight: 650; letter-spacing: -.01em; } .ligne small { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
-.ligne > svg { width: 18px; height: 18px; color: var(--dim); }
+.ligne > svg { width: 18px; height: 18px; color: var(--accent); }
 .perles { display: flex; gap: 4px; }
 .perles i, .kgrid a { border-radius: 50%; background: radial-gradient(circle at 36% 30%, var(--pearl0), var(--pearl1) 50%, var(--pearl2)); }
 .perles i { width: 9px; height: 9px; }
@@ -509,7 +516,7 @@ svg text { font: 13px 'Bricolage Grotesque', sans-serif; }
 .livre { flex: 0 1 128px; height: 204px; border-radius: 3px 7px 7px 3px; padding: 9px 9px 9px 15px; box-shadow: 0 14px 22px -8px rgba(0,0,0,.7); transition: transform .25s ease; background: linear-gradient(90deg, rgba(0,0,0,.4) 0, rgba(255,255,255,.11) 5%, rgba(0,0,0,.19) 9%, transparent 14%), var(--c); }
 a.livre:hover { transform: translateY(-6px); } .livre.nawawi { --c: #5b2e1f; flex-basis: 104px; height: 156px; } .livre.bukhari { --c: #1f3a35; } .livre.muslim { --c: #2a2c48; flex-basis: 112px; height: 178px; }
 .tranche { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 1px solid #e9b98566; outline: 1px solid #e9b98533; outline-offset: -4px; color: #f6cf9f; font-family: 'Aref Ruqaa', serif; font-size: 25px; line-height: 1.3; text-align: center; } .nawawi .tranche { font-size: 20px; } .tranche i { width: 7px; height: 7px; transform: rotate(45deg); background: #e9b985; }
-.plaques { display: flex; justify-content: center; gap: 12px; margin-top: 14px; text-align: center; font-size: 13px; color: var(--muted); } .plaques span { flex: 0 1 128px; } .plaques span:first-child { flex-basis: 104px; } .plaques span:last-child { flex-basis: 112px; } .plaques b { display: block; color: var(--ink); font-size: 14px; }
+.plaques { display: flex; justify-content: center; gap: 12px; margin-top: 14px; text-align: center; font-size: 13px; color: var(--muted); } .plaques a { flex: 0 1 128px; } .plaques a:first-child { flex-basis: 104px; } .plaques a:last-child { flex-basis: 112px; } .plaques b { color: var(--ink); font-size: 14px; }
 .hbody { max-width: 680px; margin: 0 auto; padding-bottom: 20px; } .hread .two { margin-top: 18px; }
 .h-ar { margin: 20px 0 0; font-family: Amiri, serif; font-size: calc(29px * var(--ts, 1)); line-height: 1.85; color: var(--accent); } .h-ar.long { font-size: calc(22px * var(--ts, 1)); color: var(--ink); }
 .h-nar { margin: 18px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); } .h-lead { margin: 14px 0 0; font-size: calc(24px * var(--ts, 1)); font-weight: 650; letter-spacing: -.02em; line-height: 1.34; } .h-txt { margin: 14px 0 0; font-size: calc(18px * var(--ts, 1)); line-height: 1.6; color: color-mix(in oklab, var(--ink) 86%, var(--bg)); }
@@ -518,7 +525,7 @@ a.livre:hover { transform: translateY(-6px); } .livre.nawawi { --c: #5b2e1f; fle
 
 /* Plus : deux scènes */
 .scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px 28px; margin-top: 28px; }
-.scene b { display: block; margin-top: 12px; font-size: 26px; font-weight: 700; letter-spacing: -.03em; } .scene small { font-size: 15px; color: var(--muted); } .scene .sky { height: 262px; margin: 0 -18px; } .scene .etagere { height: 262px; margin-top: 0; }
+.scene b svg { width: 24px; height: 24px; } .scene b { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 26px; font-weight: 700; letter-spacing: -.03em; } .scene small { font-size: 15px; color: var(--muted); } .scene .sky { height: 262px; margin: 0 -18px; } .scene .etagere { height: 262px; margin-top: 0; }
 
 /* Profil */
 .statgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 28px; } .statgrid b { display: block; font-size: 44px; font-weight: 750; letter-spacing: -.04em; line-height: 1; } .statgrid small { display: block; margin-top: 8px; font-size: 13px; line-height: 1.35; color: var(--muted); }

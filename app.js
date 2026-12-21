@@ -757,7 +757,7 @@ function skyHtml(inner, cls = '') {
       ${prayer ? `<text x="${cx - R}" y="${cy + 19}" text-anchor="middle">${ends[0]}</text><text x="${cx + R}" y="${cy + 19}" text-anchor="middle">${ends[1]}</text>` : ''}
     </svg><i class="horizon"></i><div class="sky-in">${inner}</div></div>`;
 }
-const ligne = (href, t, s, right = '') => `<a class="ligne" href="${href}"><span><b>${t}</b><small>${s}</small></span>${right || I.fwd}</a>`;
+const ligne = (href, t, s, right = '') => `<a class="ligne" href="${href}"><span><b>${t}</b><small>${s}</small></span>${right}${I.fwd}</a>`;
 function homeView() {
   const cards = RECITERS.map((r, k) => `
     <a class="rcard ${k === 0 ? 'on' : ''}" href="#/recitateur/${r.id}" style="--tone:${r.tone}" aria-label="${T`Voir les sourates de ${esc(r.name)}`}">
@@ -790,7 +790,7 @@ function homeView() {
       </div>
     </section>
     <a class="hday" href="${hUrl('nawawi', hd, 1)}"><span class="vday-k">${T`Hadith du jour`}</span>
-      <span class="hq" id="hday-tr">${hTitle('nawawi', hd)}</span><small>${T`An-Nawawi`}, ${T`hadith ${hd}`}</small></a>`;
+      <span class="hq" id="hday-tr">${hTitle('nawawi', hd)}</span><small>${T`An-Nawawi`}, ${T`hadith ${hd}`}${I.fwd}</small></a>`;
 }
 
 function surahRows(r, q) {
@@ -984,7 +984,7 @@ function hSplit(t) {
   const m = /[«“"]/.test(t) ? null : t.match(/^(.{8,260}?\(ﷺ\)[^:]{0,30}:\s*)(.+)$/s) || t.match(/^(.{8,420}?صلى الله عليه و ?سلم[^:]{0,24}:\s*)(.+)$/s);
   return m && !/\(ﷺ\)|صلى الله عليه/.test(m[2]) ? [m[1].trim(), m[2].trim(), ''] : ['', t, ''];
 }
-const hRow = (h, sec) => `<a class="srow" href="${hUrl(h.c, h.n, sec)}"><span class="n">${h.n}</span><span class="t"><b>${h.c === 'nawawi' ? hTitle(h.c, h.n) : hName[h.c]}</b><small>${esc(hSplit(h.tr || h.ar)[1].slice(0, 110))}</small></span></a>`;
+const hRow = (h, sec) => `<a class="srow" href="${hUrl(h.c, h.n, sec)}"><span class="n">${h.n}</span><span class="t"><b>${h.c === 'nawawi' ? hTitle(h.c, h.n) : hName[h.c]}</b><small>${esc(hSplit(h.tr || h.ar)[1].slice(0, 110))}</small></span>${I.fwd}</a>`;
 const livre = (c) => `<a class="livre ${c}" href="#/hadiths/${c}"><span class="tranche"><span lang="ar" dir="rtl">${HCOLS[c][1].replace(' ', '<br>')}</span><i></i></span></a>`;
 function hadithsView(c, sec) {
   const top = (right = '<span></span>') => `<div class="top">${backBtn()}${right}</div>`;
@@ -993,15 +993,15 @@ function hadithsView(c, sec) {
   if (HCOLS[c]) {
     if (sec) return `<article class="hread" id="hread" data-c="${c}" data-ref="${esc(sec)}"><p class="spin">${T`Chargement…`}</p></article>`;
     const head = `${top()}<h1 class="two">${hName[c]}<br><span>${esc(T(HCOLS[c][0]))}</span></h1>`;
-    if (c === 'nawawi') return `${head}<div class="hbooks">${NAWAWI.map((_, k) => `<a class="srow" href="${hUrl('nawawi', k + 1, 1)}"><span class="n">${k + 1}</span><span class="t"><b>${hTitle('nawawi', k + 1)}</b></span></a>`).join('')}</div>`;
+    if (c === 'nawawi') return `${head}<div class="hbooks">${NAWAWI.map((_, k) => `<a class="srow" href="${hUrl('nawawi', k + 1, 1)}"><span class="n">${k + 1}</span><span class="t"><b>${hTitle('nawawi', k + 1)}</b></span>${I.fwd}</a>`).join('')}</div>`;
     return `${head}<form class="hsearch" id="hform" role="search"><label class="field">${I.search}<input id="hq" type="search" placeholder="${T`Chercher un mot dans ce recueil`}" aria-label="${T`Chercher un mot dans ce recueil`}" enterkeyhint="search"></label></form>
       <div id="hlist" data-c="${c}"><p class="spin">${T`Chargement…`}</p></div>`;
   }
   const hd = hadithOfDay(), hl = ls.get('nun.hlast', null);
   return `${top()}
-    <a class="hday first" href="${hUrl('nawawi', hd, 1)}"><span class="vday-k">${T`Hadith du jour`}</span><span class="hq" id="hday-tr">${hTitle('nawawi', hd)}</span><small>${T`An-Nawawi`}, ${T`hadith ${hd}`}</small></a>
+    <a class="hday first" href="${hUrl('nawawi', hd, 1)}"><span class="vday-k">${T`Hadith du jour`}</span><span class="hq" id="hday-tr">${hTitle('nawawi', hd)}</span><small>${T`An-Nawawi`}, ${T`hadith ${hd}`}${I.fwd}</small></a>
     <div class="etagere">${['nawawi', 'bukhari', 'muslim'].map(livre).join('')}</div>
-    <div class="plaques" aria-hidden="true"><span><b>An-Nawawi</b>${T`${42} hadiths`}</span><span><b>Al-Bukhari</b>${T`${97} livres`}</span><span><b>Muslim</b>${T`${56} livres`}</span></div>
+    <div class="plaques" aria-hidden="true">${[['nawawi', T`${42} hadiths`], ['bukhari', T`${97} livres`], ['muslim', T`${56} livres`]].map(([k, t]) => `<a href="#/hadiths/${k}" tabindex="-1"><b>${hName[k]}${I.fwd}</b>${t}</a>`).join('')}</div>
     <div class="lignes">${hl ? ligne(hUrl(hl.c, hl.n, hl.sec), T`Reprendre`, `${hName[hl.c]}, ${T`hadith ${hl.n}`}`) : ''}${ligne('#/hadiths/favoris', T`Tes favoris`, (hfav.length ? T`${hfav.length} hadith(s)` : T`Aucun pour l'instant`))}</div>
     <p class="credits">Hadith API (fawazahmed0), ${T`domaine public`}. ${T`Titres proposés par Nūn.`}</p>`;
 }
@@ -1013,7 +1013,7 @@ function fillHadiths() {
   if (!box) return;
   const { c } = box.dataset;
   hBooks().then((b) => {
-    if (box.isConnected) box.innerHTML = `<div class="hbooks">${b[c].map(([k, , f, l]) => `<a class="srow" href="#/hadiths/${c}/${k}-${f}"><span class="n">${k}</span><span class="t"><b>${esc(hBook(b, c, k).replace("'", '’'))}</b><small>${T`Hadiths ${f} à ${l}`}</small></span></a>`).join('')}</div>`;
+    if (box.isConnected) box.innerHTML = `<div class="hbooks">${b[c].map(([k, , f, l]) => `<a class="srow" href="#/hadiths/${c}/${k}-${f}"><span class="n">${k}</span><span class="t"><b>${esc(hBook(b, c, k).replace("'", '’'))}</b><small>${T`Hadiths ${f} à ${l}`}</small></span>${I.fwd}</a>`).join('')}</div>`;
   }).catch(() => hFail(box));
   $('#hform').onsubmit = (e) => { e.preventDefault(); hSearch(c, $('#hq').value); };
 }
@@ -1066,8 +1066,8 @@ function plusView() {
   return `
     <h1 class="two">${T`Plus`}<br><span>${T`pour le cœur et l'esprit`}</span></h1>
     <div class="scenes">
-      <a class="scene" href="#/adhkar">${skyHtml(`<span class="cal" lang="ar" dir="rtl">${SLOTS[isMorning() ? 'matin' : 'soir'][2]}</span>`)}<b>${T`Adhkars`}</b><small>${T`Matin, soir et après la prière`}</small></a>
-      <a class="scene" href="#/hadiths"><div class="etagere">${['nawawi', 'bukhari', 'muslim'].map((c) => livre(c).replace(/^<a/, '<span').replace(/<\/a>$/, '</span>').replace(/ href="[^"]*"/, '')).join('')}</div><b>${T`Hadiths`}</b><small>${T`An-Nawawi, Al-Bukhari et Muslim`}</small></a>
+      <a class="scene" href="#/adhkar">${skyHtml(`<span class="cal" lang="ar" dir="rtl">${SLOTS[isMorning() ? 'matin' : 'soir'][2]}</span>`)}<b>${T`Adhkars`}${I.fwd}</b><small>${T`Matin, soir et après la prière`}</small></a>
+      <a class="scene" href="#/hadiths"><div class="etagere">${['nawawi', 'bukhari', 'muslim'].map((c) => livre(c).replace(/^<a/, '<span').replace(/<\/a>$/, '</span>').replace(/ href="[^"]*"/, '')).join('')}</div><b>${T`Hadiths`}${I.fwd}</b><small>${T`An-Nawawi, Al-Bukhari et Muslim`}</small></a>
     </div>`;
 }
 function searchView() {
@@ -1232,7 +1232,7 @@ function renderDock(route) {
   $('#dock').innerHTML = `
     <div class="mini" ${cur ? '' : 'hidden'}>
       ${cur ? `<button class="open" data-act="open" aria-label="${T`Ouvrir le lecteur`}"></button>
-      ${surahArt(cur.s)}
+      ${RBY[cur.r].photo ? `<span class="face"><img src="${RBY[cur.r].photo}" alt=""></span>` : surahArt(cur.s)}
       <span class="t"><b>${st.r && st.cont && !st.tm ? NAMES_LATIN[cur.s - 1] : T`${NAMES_LATIN[cur.s - 1]} · verset ${cur.i + 1}`}</b><small>${esc(RBY[cur.r].name)}</small></span>
       <span class="ctrls"><button data-act="prev" aria-label="${T`Sourate précédente`}">${I.prev}</button><button class="pp" data-act="toggle" aria-label="${playing ? T`Pause` : T`Lancer la lecture`}">${playing ? I.pause : I.play}</button><button data-act="next" aria-label="${T`Sourate suivante`}">${I.next}</button></span>
       <button class="pp" data-act="toggle" aria-label="${playing ? T`Pause` : T`Lancer la lecture`}">${playing ? I.pause : I.play}</button>
