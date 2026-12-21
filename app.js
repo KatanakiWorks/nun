@@ -1,6 +1,8 @@
 import { RECITERS, VERSES, NAMES_AR, NAMES_LATIN, surahTone, isMedinan, CREDITS } from './data.js';
 import { EN } from './i18n.js';
-import { ADHKAR_CATS, ADHKAR_FR } from './adhkar.js';
+import { ADHKAR_FR, SOIR_FR, SOIR_EN, MOMENT } from './adhkar.js';
+import { NAWAWI, LIVRES } from './titles.js';
+import { ADHKAR_DATA } from './adhkar-data.js';
 
 // ---------- Outils ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -34,7 +36,7 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, wbw: false, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, aid: 'suivre', rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
@@ -119,7 +121,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = t;
   document.documentElement.classList.toggle('tv', !!prefs.tv);
   document.documentElement.style.setProperty('--ts', prefs.size / 28); // la traduction et la phonétique suivent la taille choisie
-  $('meta[name="theme-color"]').content = t === 'nuit' ? '#0b0b0d' : '#f3eee7';
+  $('meta[name="theme-color"]').content = t === 'nuit' ? '#0b0a0b' : '#f3eee7';
 }
 
 // ---------- Icônes ----------
@@ -137,6 +139,8 @@ const I = {
   sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
+  close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  sound: svg('<path d="M5 9.5v5h3l4 3.5v-12L8 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
   fwd: svg('<path d="M9 5l7 7-7 7"/>'),
   down: svg('<path d="M6 9l6 6 6-6"/>'),
@@ -201,30 +205,68 @@ function verseWords(a, tj = prefs.tajwid) {
   let k = 0;
   return out.filter((w) => w.plain).map((w) => ({ ...w, k: isArWord(w.plain) ? k++ : -1 }));
 }
-// shortcut: le mot récité est estimé au prorata des lettres dans le verset ; passer aux horaires mot à mot de quran.com pour les voix qui les ont.
-const kara = { key: '', cum: [], last: -1, raf: 0 };
+// Aide à la lecture : la lumière passe sur les lettres au rythme de la voix.
+const AIDS = [['suivre', 'Suivre'], ['reveler', 'Révéler'], ['mots', 'Mot à mot']];
+const aidSeg = () => `<p class="lbl">${T`Aide à la lecture`}</p><div class="seg" role="radiogroup" aria-label="${T`Aide à la lecture`}">${[...AIDS, ['', 'Sans']].map(([v, l]) => `<button role="radio" aria-checked="${prefs.aid === v}" data-act="set" data-k="aid" data-v="${v}">${T(l)}</button>`).join('')}</div>
+  <p class="hint">${T({ suivre: 'Les lettres s\'allument au rythme de la voix.', reveler: 'Le verset est caché, il apparaît avec la voix : idéal pour mémoriser.', mots: 'Chaque mot avec sa prononciation. Touche un mot pour son sens et sa racine.', '': 'Le texte reste fixe.' }[prefs.aid] || '')}</p>`;
+// Horaires mot à mot de quran.com (ids de leurs récitations). Les autres voix empruntent les proportions d'Alafasy.
+// shortcut: pour ces autres voix, et dans l'audio continu, le mot est placé au prorata du verset ; passer à un alignement par voix si l'écart gêne.
+const WTIME = { alafasy: 7, abdulbasit: 2, husary: 6, minshawi: 9, sudais: 3, shuraim: 10, shatri: 4, rifai: 5 };
+const wordTimes = (r, s) => getJSON(`https://api.quran.com/api/v4/recitations/${WTIME[r] || 7}/by_chapter/${s}?fields=segments&per_page=300`).then((j) => j.audio_files);
+const kara = { key: '', els: [], w: [], end: 0, last: -1, raf: 0 };
 function wordsHtml(a, s, i) {
-  const ws = verseWords(a), lens = ws.filter((w) => w.k >= 0).map((w) => w.plain.replace(/[^ء-يٱ-ۓ]/g, '').length || 1);
-  let c = 0; kara.cum = lens.map((l) => (c += l)); kara.key = s + ':' + i; kara.last = -1;
-  return ws.map((w) => (w.k >= 0 ? `<span class="w" data-act="word" data-s="${s}" data-i="${i}" data-k="${w.k}">${w.html}</span>` : `<span class="wm">${w.html}</span>`)).join(' ');
+  const gloss = prefs.aid === 'mots', ws = [];
+  // Un signe de pause suit le mot d'avant, pour s'allumer avec lui.
+  for (const w of verseWords(a)) if (w.k < 0 && ws.length) ws[ws.length - 1].html += ' ' + w.html; else ws.push(w);
+  return `<span class="kv" data-v="${s}:${i}">${ws.map((w) => (w.k >= 0 ? `<span class="w" data-act="word" data-s="${s}" data-i="${i}" data-k="${w.k}"><span class="wi">${w.html}</span>${gloss ? '<small lang="en" dir="ltr"></small>' : ''}</span>` : `<span class="wm">${w.html}</span>`)).join(' ')}</span>`;
+}
+const quranWords = (s, i) => getJSON(`https://api.quran.com/api/v4/verses/by_key/${s}:${i + 1}?words=true&word_fields=text_uthmani&word_translation_language=en`).then((j) => j.verse.words.filter((x) => x.char_type_name === 'word'));
+// Durée de chaque mot, entre 0 et 1 : au prorata des lettres en attendant (ou à défaut) les vrais horaires.
+function letterSpans(els) {
+  const lens = els.map((el) => $('.wi', el).textContent.replace(/[^ء-يٱ-ۓ]/g, '').length || 1), tot = lens.reduce((x, y) => x + y, 0);
+  let c = 0; return lens.map((l) => [c / tot, (c += l) / tot]);
+}
+function timedSpans(seg, n) {
+  if (!seg?.length) return null;
+  const end = seg[seg.length - 1][3], out = Array(n).fill(null);
+  seg.forEach(([k, , t0, t1]) => { if (k < n && !out[k]) out[k] = [t0 / end, t1 / end]; });
+  return out.every(Boolean) ? { w: out, end: end / 1000 } : null;
+}
+function startKaraoke() {
+  const key = st.s + ':' + st.i;
+  kara.els = $$(`.kv[data-v="${key}"]`).map((v) => $$('.w', v)).filter((l) => l.length);
+  if (!st.r || !kara.els.length) return;
+  const id = st.r + ':' + key, n = kara.els[0].length;
+  if (kara.key !== id) {
+    kara.key = id; kara.w = letterSpans(kara.els[0]); kara.end = 0;
+    wordTimes(st.r, st.s).then((v) => { const t = timedSpans(v[+key.split(':')[1]]?.segments, n); if (t && kara.key === id) { kara.w = t.w; kara.end = WTIME[st.r] ? t.end : 0; } }).catch(() => {});
+  }
+  kara.last = -1;
+  drawKaraoke();
+  if (!kara.raf) kara.raf = requestAnimationFrame(karaoke);
+}
+function drawKaraoke() {
+  const p = A();
+  let f = 0;
+  if (st.cont) { if (!st.tm) return; const { a, b } = st.tm[st.i]; f = (p.currentTime - a) / (b - a); }
+  else if (!st.pre && p.duration) f = p.currentTime / (kara.end || p.duration);
+  let cur = kara.w.findIndex(([, b]) => b > f); if (cur < 0) cur = kara.w.length - 1;
+  for (const els of kara.els) els.forEach((el, k) => {
+    const [a, b] = kara.w[k] || [0, 0], v = Math.max(0, Math.min(1, (f - a) / (b - a || 1)));
+    if (el._p !== v) { el._p = v; el.style.setProperty('--p', (v * 100).toFixed(1) + '%'); }
+  });
+  if (cur !== kara.last) { // verset plus long que l'écran : le mot récité reste visible
+    kara.last = cur;
+    const box = $('#player .p-scene'), el = kara.els[0]?.[cur];
+    if (st.open && box?.contains(el) && box.scrollHeight > box.clientHeight + 8) box.scrollTo({ top: el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight * 0.4, behavior: 'smooth' });
+  }
 }
 function karaoke() {
   kara.raf = 0;
-  const p = A();
-  if (!st.open || !prefs.wbw || !st.r || st.pre || p.paused || kara.key !== st.s + ':' + st.i) return;
-  let a = 0, b = p.duration;
-  if (st.cont) { if (!st.tm) return; a = st.tm[st.i].a; b = st.tm[st.i].b; }
-  if (b > a && kara.cum.length) {
-    const f = Math.min(0.999, Math.max(0, (p.currentTime - a) / (b - a))) * kara.cum[kara.cum.length - 1];
-    const k = kara.cum.findIndex((x) => x > f);
-    if (k !== kara.last) {
-      kara.last = k;
-      $$('#player .arv .w').forEach((el, j) => { el.classList.toggle('on', j === k); el.classList.toggle('past', j < k); });
-    }
-  }
+  if (!st.r || st.pre || A().paused || kara.key !== `${st.r}:${st.s}:${st.i}` || !kara.els[0]?.[0]?.isConnected) return;
+  drawKaraoke();
   kara.raf = requestAnimationFrame(karaoke);
 }
-const startKaraoke = () => { if (!kara.raf) kara.raf = requestAnimationFrame(karaoke); };
 const TJ_INFO = {
   h: ['Hamzat al-wasl', "Alif d'appui : il ne se prononce pas quand on enchaîne avec le mot d'avant."],
   s: ['Lettre muette', 'Écrite mais non prononcée.'],
@@ -274,8 +316,8 @@ async function renderWordSheet(s, i, k) {
     const [root, lem] = roots[i]?.[k] || [];
     set('ws-root', root ? [...root].join(' ') : '—'); set('ws-lem', lem || '—');
   }).catch(() => { set('ws-root', '—'); set('ws-lem', '—'); });
-  getJSON(`https://api.quran.com/api/v4/verses/by_key/${s}:${i + 1}?words=true&word_fields=text_uthmani&word_translation_language=en`).then((j) => {
-    const qw = j.verse.words.filter((x) => x.char_type_name === 'word')[k];
+  quranWords(s, i).then((ws) => {
+    const qw = ws[k];
     if (!qw) throw new Error('mot');
     set('ws-tr', qw.translation?.text || '—'); set('ws-ph', qw.transliteration?.text || '');
     $$('#layer [data-act="word-play"]').forEach((b) => { b.dataset.src = 'https://audio.qurancdn.com/' + qw.audio_url; b.disabled = !qw.audio_url; });
@@ -695,59 +737,60 @@ const shelf = (title, items) => {
 };
 // « Pays · Coran complet » ou « 105 sourates » quand le Coran n'est pas complet ; pays omis s'il n'est pas connu.
 const rinfo = (r, tail) => [r.country && T(r.country), surahCount(r.id) < 114 ? T`${surahCount(r.id)} sourates` : tail].filter(Boolean).join(' · ');
+// Le ciel : le soleil (la lune la nuit) à sa vraie place entre Fajr et Maghrib. Sans horaires : 6 h à 18 h.
+function skyNow() {
+  const P = prayer ? Object.fromEntries(PRAYERS.map(([k]) => [k, toMin(pt(k))])) : { Fajr: 360, Maghrib: 1080 };
+  const m = nowMin(), f = P.Fajr, g = P.Maghrib, day = m >= f && m < g;
+  const at = (x) => (day ? (x - f) / (g - f) : ((x - g + 1440) % 1440) / (1440 - g + f));
+  return { day, d: at(m), ends: day ? ['Fajr', 'Maghrib'] : ['Maghrib', 'Fajr'], marks: !prayer ? [] : day ? [['Dhuhr', at(P.Dhuhr)], ['Asr', at(P.Asr)]] : [['Isha', at(P.Isha)]] };
+}
+function skyHtml(inner, cls = '') {
+  const { day, d, ends, marks: mk } = skyNow(), R = 158, H = 177, cx = 195, cy = 210;
+  const pos = (t) => [cx - R * Math.cos(Math.PI * t), cy - H * Math.sin(Math.PI * t)].map((x) => +x.toFixed(1));
+  const [x, y] = pos(d), ph = !day ? 'nuit' : d < 0.16 || d > 0.8 ? 'or' : 'jour';
+  const stars = day ? '' : [[40, 40], [92, 14], [150, 62], [228, 30], [262, 84], [318, 22], [352, 66], [120, 108], [300, 128], [20, 120], [205, 96], [370, 118]].map(([a, b], k) => `<circle cx="${a}" cy="${b}" r="${k % 3 ? 0.8 : 1.3}" class="star"/>`).join('');
+  return `<div class="sky ${cls}" data-ph="${ph}" style="--sx:${x - cx};--sy:${cy - y}">
+    <svg viewBox="0 0 390 236" aria-hidden="true">${stars}
+      <path d="M${cx - R} ${cy}A${R} ${H} 0 0 1 ${cx + R} ${cy}" class="arc"/>
+      ${mk.map(([l, t]) => { const [a, b] = pos(t), s = t > 0.62 ? 1 : t < 0.38 ? -1 : 0; return `<circle cx="${a}" cy="${b}" r="2.6" class="dot"/><text x="${a + s * 12}" y="${b - 9}" text-anchor="${s > 0 ? 'start' : s < 0 ? 'end' : 'middle'}">${l}</text>`; }).join('')}
+      <circle cx="${x}" cy="${y}" r="15" class="sun"/>${day ? '' : `<circle cx="${x + 6}" cy="${y - 4}" r="13" class="bite"/>`}
+      ${prayer ? `<text x="${cx - R}" y="${cy + 19}" text-anchor="middle">${ends[0]}</text><text x="${cx + R}" y="${cy + 19}" text-anchor="middle">${ends[1]}</text>` : ''}
+    </svg><i class="horizon"></i><div class="sky-in">${inner}</div></div>`;
+}
+const ligne = (href, t, s, right = '') => `<a class="ligne" href="${href}"><span><b>${t}</b><small>${s}</small></span>${right || I.fwd}</a>`;
 function homeView() {
   const cards = RECITERS.map((r, k) => `
     <a class="rcard ${k === 0 ? 'on' : ''}" href="#/recitateur/${r.id}" style="--tone:${r.tone}" aria-label="${T`Voir les sourates de ${esc(r.name)}`}">
-      ${portrait(r)}<span class="fade"></span>
-      <span class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, T`Coran complet`)}</small></span>
+      ${portrait(r)}<span class="meta"><b>${esc(r.name)}</b><small>${rinfo(r, T`Coran complet`)}</small></span>
     </a>`).join('');
-  const vd = verseOfDay();
-  const np = nextPrayer();
-  const prayerCard = prayer ? `
-    <section class="pcard" aria-label="${T`Horaires de prière`}">
-      <div class="pnext"><small class="muted">${T`Prochaine prière`}${np.tomorrow ? T` · demain` : ''}</small><b>${np.l} · ${np.at}</b><span class="pleft" id="pleft" data-k="${np.k}">${T`dans ${leftLabel(np.left)}`}</span></div>
-      <div class="prow">${PRAYERS.map(([k, l]) => `<span class="${k === np.k ? 'on' : ''}"><small>${l}</small>${pt(k)}</span>`).join('')}</div>
-      <a class="pmeth" href="#/profil">${esc(T((METHODS.find(([v]) => v === prayer.pm && v !== 'auto') || [0, prayer.m || 'Méthode de calcul'])[1]))}${prayer.asr ? T` · Asr hanafite` : ''}${prayer.tz ? ` · ${esc(prayer.tz)}` : ''} · <u>${T`régler`}</u></a>
-    </section>` : `
-    <button class="pcard pask" data-act="prayer-on">
-      <span><b>${T`Horaires de prière`}</b><small class="muted">${T`Active-les pour voir la prochaine prière. Le thème Auto suivra aussi Fajr et Maghrib.`}</small></span>
-      <span class="btn-line" aria-hidden="true">${T`Activer`}</span>
-    </button>`;
+  const vd = verseOfDay(), np = nextPrayer(), hd = hadithOfDay(), slot = isMorning() ? 'matin' : 'soir';
   return `
-    <header class="top only-phone"><span class="logo">${I.logo}NŪN</span>
-      <span style="display:flex;gap:8px"><button class="icon-btn" data-act="share-app" aria-label="${T`Partager l'app`}">${I.share}</button><button class="icon-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></header>
-    <div class="top"><h1 class="two" style="margin-top:22px">${greeting()}<br><span>${T`quelle voix ce soir ?`}</span></h1>
-      <span class="only-desk" style="gap:8px"><button class="icon-btn" data-act="share-app" aria-label="${T`Partager l'app`}">${I.share}</button><button class="icon-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></div>
-    <div class="row-head" style="margin-top:22px"><h2 class="sec" style="margin:0">${T`Récitateurs`}</h2><a class="seeall" href="#/recitateurs">${T`Tout voir`}</a></div>
-    <section aria-label="${T`Récitateurs`}"><div class="carousel hide-sb" id="car">${cards}</div>
-      <div class="dots" aria-hidden="true">${RECITERS.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div></section>
-    <div class="shortcuts">
-      <a class="plus-card sc" href="#/adhkar/matin-soir" style="--tone:#6b4a2d">${I.sun}<b>${isMorning() ? T`Adhkars du matin` : T`Adhkars du soir`}</b><small>${T`Hisn al-Muslim, avec compteur`}</small></a>
-      <a class="plus-card sc" href="#/hadiths" style="--tone:#4b3a2a">${I.book}<b>${T`Hadiths`}</b><small>${T`Nawawi, Bukhari, Muslim`}</small></a>
+    ${skyHtml(prayer ? `<small>${T`Prochaine prière`}${np.tomorrow ? T` · demain` : ''}</small><b>${np.l} ${np.at}</b><small id="pleft" data-k="${np.k}">${T`dans ${leftLabel(np.left)}`}</small>` : '<span class="cal" lang="ar" dir="rtl">السلام عليكم</span>', 'bleed')}
+    <header class="top over"><span class="logo only-phone">${I.logo}NŪN</span><span></span>
+      <span class="acts"><button class="icon-btn" data-act="share-app" aria-label="${T`Partager l'app`}">${I.share}</button><button class="icon-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></header>
+    <h1 class="two">${greeting().replace(/,$/, '')}<br><span>${T`Quelle voix veux-tu écouter ?`}</span></h1>
+    ${prayer ? `<section class="prow" aria-label="${T`Horaires de prière`}">${PRAYERS.map(([k, l]) => `<a href="#/profil" class="${k === np.k ? 'on' : ''}"><small>${l}</small>${pt(k)}</a>`).join('')}</section>` : ''}
+    <div class="lignes">
+      ${prayer ? '' : `<button class="ligne" data-act="prayer-on"><span><b>${T`Horaires de prière`}</b><small>${T`Active-les : le soleil suivra le ciel de ta ville.`}</small></span><span class="am">${T`Activer`}</span></button>`}
+      ${ligne('#/adhkar', T(SLOTS[slot][1]), dhikrLeft(slot), perles(slot))}
     </div>
+    <div class="row-head"><h2 class="sec">${T`Récitateurs`}</h2><a class="seeall" href="#/recitateurs">${T`Tout voir`}</a></div>
+    <section aria-label="${T`Récitateurs`}"><div class="carousel hide-sb" id="car">${cards}</div></section>
     ${shelf(T`Écoutés récemment`, recent)}
     ${shelf(T`Tes favoris`, [...favs].reverse().map((k) => { const [r, s] = k.split(':'); return { r, s: +s }; }))}
-    ${prayerCard}
     <section class="vday" style="--tone:${surahTone(vd.s)}" aria-label="${T`Verset du jour`}">
-      <p class="vday-k">${T`Verset du jour`} · ${NAMES_LATIN[vd.s - 1]} ${vd.s}:${vd.i + 1}</p>
+      <p class="vday-k">${T`Verset du jour`}</p>
       <p class="vday-ar" lang="ar" dir="rtl" id="vday-ar">…</p>
       <p class="vday-fr" id="vday-fr"></p>
+      <p class="vday-ref">${NAMES_LATIN[vd.s - 1]}, ${vd.s}:${vd.i + 1}</p>
       <div class="vday-act">
         <button class="btn-grad" data-act="playv" data-s="${vd.s}" data-i="${vd.i}">${I.play}${T`Écouter`}</button>
-        <button class="btn-glass" data-act="card" data-s="${vd.s}" data-i="${vd.i}">${I.image}${T`Image`}</button>
-        <button class="btn-glass" data-act="verse" data-s="${vd.s}" data-i="${vd.i}" aria-label="${T`Plus d'actions`}">${I.share}</button>
+        <button class="icon-btn" data-act="card" data-s="${vd.s}" data-i="${vd.i}" aria-label="${T`Image`}">${I.image}</button>
+        <button class="icon-btn" data-act="verse" data-s="${vd.s}" data-i="${vd.i}" aria-label="${T`Plus d'actions`}">${I.share}</button>
       </div>
     </section>
-    <section class="vday hday" style="--tone:#4b3a2a" aria-label="${T`Hadith du jour`}">
-      <p class="vday-k">${T`Hadith du jour`} · ${T`An-Nawawi`} ${hadithOfDay()}</p>
-      <p class="vday-ar hd-ar" lang="ar" dir="rtl" id="hday-ar">…</p>
-      <p class="vday-fr" id="hday-tr"></p>
-      <div class="vday-act">
-        <a class="btn-grad" href="#/hadiths/nawawi">${I.book}${T`Les 40`}</a>
-        <button class="btn-glass" data-act="hcard" data-c="nawawi" data-n="${hadithOfDay()}">${I.image}${T`Image`}</button>
-        <button class="btn-glass" data-act="hfav" data-c="nawawi" data-n="${hadithOfDay()}" aria-pressed="${isHfav('nawawi', hadithOfDay())}" aria-label="${T`Ajouter aux favoris`}">${I.heart}</button>
-      </div>
-    </section>`;
+    <a class="hday" href="${hUrl('nawawi', hd, 1)}"><span class="vday-k">${T`Hadith du jour`}</span>
+      <span class="hq" id="hday-tr">${hTitle('nawawi', hd)}</span><small>${T`An-Nawawi`}, ${T`hadith ${hd}`}</small></a>`;
 }
 
 function surahRows(r, q) {
@@ -787,13 +830,12 @@ function reciterView(id) {
 }
 
 const rtile = (r) => `<a class="rtile" href="#/recitateur/${r.id}" style="--tone:${r.tone}" data-name="${esc((r.name + ' ' + r.short + ' ' + r.ar).toLowerCase())}">
-    ${portrait(r)}<span class="fade"></span>
-    <span class="meta"><span class="ar" lang="ar" dir="rtl">${r.ar}</span><b>${esc(r.name)}</b><small>${rinfo(r, T`Coran complet`)}</small></span></a>`;
+    ${portrait(r)}<span class="meta"><b>${esc(r.name)}</b><small>${rinfo(r, T`Coran complet`)}</small></span></a>`;
 function recitersView() {
   const mine = prefs.followed.map((id) => RBY[id]).filter(Boolean);
   return `
     <div class="top">${backBtn()}<span></span></div>
-    <h1 class="two" style="margin-top:16px">${T`Récitateurs`}<br><span>${T`${RECITERS.length} voix`}</span></h1>
+    <h1 class="two">${T`Récitateurs`}<br><span>${T`${RECITERS.length} voix`}</span></h1>
     <label class="field" style="margin-top:20px">${I.search}<span class="sr">${T`Chercher une voix`}</span><input id="rq" type="search" placeholder="${T`Nom du récitateur`}" autocomplete="off"></label>
     ${mine.length ? `<h2 class="sec rsec">${T`Tes voix`}</h2><div class="rgrid">${mine.map(rtile).join('')}</div>` : ''}
     <h2 class="sec rsec">${T`Toutes les voix`}</h2>
@@ -801,20 +843,12 @@ function recitersView() {
     <p class="empty" id="rnone" hidden>${T`Aucune voix ne correspond.`}</p>`;
 }
 // ---------- Adhkars (Hisn al-Muslim) ----------
-const adhkarCache = new Map();
-const DHIKR_REPEAT = { 83: 7 }; // le texte indique « sept fois » alors que l'API note 1
-function getAdhkar(chap) {
-  if (!adhkarCache.has(chap)) {
-    const load = (l) => fetch(`https://www.hisnmuslim.com/api/${l}/${chap}.json`).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then((t) => Object.values(JSON.parse(t.replace(/^\uFEFF/, '')))[0]);
-    const p = Promise.all([load('ar'), load('en')]).then(([ar, en]) => ar.map((a, k) => ({
-      id: a.ID, ar: a.ARABIC_TEXT.trim(), ph: (en[k]?.LANGUAGE_ARABIC_TRANSLATED_TEXT || '').trim(), en: (en[k]?.TRANSLATED_TEXT || '').replace(/\s+/g, ' ').trim(),
-      fr: ADHKAR_FR[a.ID] || '', n: DHIKR_REPEAT[a.ID] || a.REPEAT || 1, audio: String(a.AUDIO || '').replace(/^http:/, 'https:')
-    })));
-    adhkarCache.set(chap, p);
-    p.catch(() => adhkarCache.delete(chap));
-  }
-  return adhkarCache.get(chap);
-}
+// Texte local (adhkar-data.js) : disponible hors-ligne ; seul l'audio vient de hisnmuslim.com.
+const SLOTS = { matin: [27, 'Adhkars du matin', 'أذكار الصباح'], soir: [27, 'Adhkars du soir', 'أذكار المساء'], priere: [25, 'Après la prière', 'أذكار بعد الصلاة'] };
+const getAdhkar = (slot) => ADHKAR_DATA[SLOTS[slot][0]].filter((x) => slot === 'priere' || !MOMENT[x.id] || MOMENT[x.id] === slot[0]).map((x) => {
+  const soir = slot === 'soir' && x.soir; // au soir, les mots changent ; l'enregistrement, lui, dit la version du matin
+  return { id: slot + ':' + x.id, n: x.n, ar: soir ? x.soir : x.ar, ph: soir ? x.soirPh : x.ph, tr: prefs.ui === 'en' ? (soir && SOIR_EN[x.id]) || x.en : (soir && SOIR_FR[x.id]) || ADHKAR_FR[x.id] || x.en, audio: soir ? '' : `https://www.hisnmuslim.com/audio/ar/${x.id}.mp3` };
+});
 // Compteurs du jour : remis à zéro chaque jour.
 let dhikrDay = ls.get('nun.dhikr', { d: '', c: {} });
 const dhikrCount = (id) => (dhikrDay.d === today() ? dhikrDay.c[id] || 0 : 0);
@@ -827,41 +861,96 @@ function addDhikr(id, n) {
 // Le matin jusqu'à l'Asr, puis le soir : la carte de l'accueil le dit.
 const isMorning = () => { const m = nowMin(); return prayer ? m < toMin(pt('Asr')) && m >= toMin(pt('Fajr')) - 60 : m >= 240 && m < 900; };
 const dhikrAudio = new Audio();
-function adhkarView(cat) {
-  const c = ADHKAR_CATS.find(([k]) => k === cat) || ADHKAR_CATS[0];
-  return `
-    <div class="top">${backBtn()}<span></span></div>
-    <h1 class="two" style="margin-top:16px">${T`Adhkars`}<br><span>${T(c[2])}</span></h1>
-    <div class="seg" role="tablist" style="margin-top:18px">${ADHKAR_CATS.map(([k, , l]) => `<a role="tab" aria-selected="${k === c[0]}" aria-checked="${k === c[0]}" href="#/adhkar/${k}">${T(l)}</a>`).join('')}</div>
-    <div class="dk-prog" aria-hidden="true"><i id="dkprog"></i></div>
-    <div id="dlist" data-chap="${c[1]}"><p class="spin">${T`Chargement…`}</p></div>
-    <button class="btn-line" data-act="dhikr-reset" style="margin-top:18px">${T`Remettre les compteurs à zéro`}</button>
-    <p class="credits">${T`Arabe, phonétique, anglais et audio : Hisn al-Muslim (hisnmuslim.com). Traduction française proposée par Nūn.`}</p>`;
+const dhikrDone = (slot) => { const l = getAdhkar(slot); return [l.filter((x) => dhikrCount(x.id) >= x.n).length, l.length]; };
+const dhikrLeft = (slot) => { const [d, n] = dhikrDone(slot), h = dhikrDay.d === today() && dhikrDay.t?.[slot]; return d >= n ? (h ? T`Terminés à ${h}` : T`Terminés`) : d ? T`Il t'en reste ${n - d} sur ${n}` : T`${n} invocations`; };
+const perles = (slot) => { const [d, n] = dhikrDone(slot), k = d >= n ? 8 : Math.floor((d / n) * 8); return `<span class="perles" aria-hidden="true">${Array.from({ length: 8 }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</span>`; };
+function adhkarView(slot) {
+  if (SLOTS[slot]) return `<section class="ds" data-act="dhikr" aria-label="${T(SLOTS[slot][1])}"></section>`;
+  const now = isMorning() ? 'matin' : 'soir', other = now === 'matin' ? 'soir' : 'matin', [d, n] = dhikrDone(now);
+  return `${skyHtml(`<span class="cal" lang="ar" dir="rtl">${SLOTS[now][2]}</span>`, 'bleed')}
+    <header class="top over">${backBtn()}<span></span></header>
+    <h1 class="two">${T(SLOTS[now][1])}<br><span>${dhikrLeft(now)}</span></h1>
+    <a class="btn-grad big" href="#/adhkar/${now}">${I.play}${d >= n ? T`Recommencer` : d ? T`Reprendre` : T`Commencer`}</a>
+    <div class="lignes">${[other, 'priere'].map((k) => ligne('#/adhkar/' + k, T(SLOTS[k][1]), dhikrLeft(k), perles(k))).join('')}</div>
+    <p class="credits">${T`Arabe, anglais et audio : Hisn al-Muslim (hisnmuslim.com). Phonétique et traduction française proposées par Nūn.`}</p>`;
 }
-const dhikrCard = (x) => {
-  const k = dhikrCount(x.id), done = k >= x.n;
-  return `<article class="dhikr ${done ? 'done' : ''}" data-id="${x.id}">
-    <p class="dk-ar" lang="ar" dir="rtl">${esc(x.ar)}</p>
-    ${prefs.ph && x.ph ? `<p class="dk-ph">${esc(x.ph)}</p>` : ''}
-    ${prefs.tr ? `<p class="dk-tr">${esc(prefs.ui === 'en' ? x.en : x.fr || x.en)}</p>` : ''}
-    <div class="dk-bar">
-      ${x.audio ? `<button class="chip" data-act="dhikr-play" data-src="${x.audio}" aria-label="${T`Écouter`}">${I.play}${T`Écouter`}</button>` : '<span></span>'}
-      <button class="dk-count" data-act="dhikr" data-id="${x.id}" data-n="${x.n}" aria-label="${T`Compter`} ${k} / ${x.n}">${done ? I.check : ''}<b>${k}</b><small>/ ${x.n}</small></button>
-    </div></article>`;
-};
-function fillAdhkar() {
-  const box = $('#dlist');
+// Séance : une invocation par écran. Toucher n'importe où fait glisser une perle ; à la fin du compte, on passe à la suivante.
+const ds = { slot: '', list: [], j: 0, lock: false };
+function fillAdhkar(slot) {
+  if (!$('.ds')) return;
+  ds.slot = slot; ds.list = getAdhkar(slot); ds.lock = false;
+  if (ds.list.every((x) => dhikrCount(x.id) >= x.n)) resetDhikr(slot); // déjà terminés : on recommence du début
+  ds.j = ds.list.findIndex((x) => dhikrCount(x.id) < x.n);
+  drawDhikr();
+}
+function resetDhikr(slot) { if (dhikrDay.d === today()) Object.keys(dhikrDay.c).forEach((k) => { if (k.startsWith(slot + ':')) delete dhikrDay.c[k]; }); ls.set('nun.dhikr', dhikrDay); }
+function drawDhikr() {
+  const box = $('.ds'), x = ds.list[ds.j];
   if (!box) return;
-  getAdhkar(+box.dataset.chap).then((list) => {
-    if (!box.isConnected) return;
-    box.innerHTML = list.map(dhikrCard).join('');
-    dhikrProgress();
-  }).catch(() => { if (box.isConnected) box.innerHTML = `<p class="empty">${T`Les adhkars demandent une connexion la première fois.`}</p>`; });
+  const ticks = `<div class="ds-ticks" aria-hidden="true">${ds.list.map((y, k) => `<i class="${k === ds.j ? 'cur' : dhikrCount(y.id) >= y.n ? 'on' : ''}"></i>`).join('')}</div>`;
+  const bar = (mid, right) => `<div class="ds-bar"><button class="icon-btn" data-act="back" aria-label="${T`Fermer`}">${I.close}</button><span>${mid}</span>${right}</div>`;
+  if (!x) {
+    const left = ds.list.filter((y) => dhikrCount(y.id) < y.n).length;
+    box.innerHTML = `${ticks}${bar('', '<span class="icon-btn"></span>')}<div class="ds-end"><span class="perle"></span><h1>${left ? T`Il t'en reste ${left}` : T(SLOTS[ds.slot][1])}</h1><p>${left ? T`Tu peux les finir maintenant ou plus tard.` : T`Terminés. Qu'Allah les accepte de toi.`}</p>
+      <button class="btn-grad big" data-act="${left ? 'dhikr-first' : 'back'}">${left ? T`Reprendre` : T`Fermer`}</button></div>`;
+    return;
+  }
+  const k = dhikrCount(x.id), z = x.ar.length;
+  box.innerHTML = `${ticks}${bar(T`${ds.j + 1} sur ${ds.list.length}`, x.audio ? `<button class="icon-btn" data-act="dhikr-play" data-src="${x.audio}" aria-label="${T`Écouter`}">${I.sound}</button>` : '<span class="icon-btn"></span>')}
+    <div class="ds-txt" data-len="${z < 60 ? 's' : z < 130 ? 'm' : z < 260 ? 'l' : 'xl'}"><div>
+      <p class="ds-ar" lang="ar" dir="rtl">${esc(x.ar)}</p><p class="ds-ph">${esc(x.ph)}</p>${prefs.tr ? `<p class="ds-tr">${esc(x.tr)}</p>` : ''}</div></div>
+    ${x.n > 1 ? `<svg class="fil" aria-hidden="true"></svg>` : ''}
+    <div class="ds-foot"><button class="icon-btn" data-act="dhikr-nav" data-v="-1" aria-label="${T`Invocation précédente`}" ${ds.j ? '' : 'disabled'}>${I.back}</button>
+      ${x.n > 1 ? `<button class="ds-n" data-act="dhikr" aria-label="${T`Compter`}"><b aria-live="polite">${k}</b><small>${T`sur ${x.n}`}</small></button>` : `<button class="ds-n one" data-act="dhikr" aria-label="${T`Compter`}"><span class="perle ${k ? 'on' : ''}"></span><small>${T`Touche pour continuer`}</small></button>`}
+      <button class="icon-btn" data-act="dhikr-nav" data-v="1" aria-label="${T`Invocation suivante`}">${I.fwd}</button></div>`;
+  drawFil(k);
+  fitDhikr();
 }
-function dhikrProgress() {
-  const cards = $$('#dlist .dhikr'), done = cards.filter((c) => c.classList.contains('done')).length;
-  const bar = $('#dkprog'); if (bar) bar.style.width = (cards.length ? (done / cards.length) * 100 : 0) + '%';
+// Réduit le texte juste assez pour qu'il tienne ; en dessous d'une taille lisible, seul ce texte défile.
+function fitDhikr() {
+  const t = $('.ds-txt');
+  for (let z = 1; t && z > 0.72; z -= 0.04) { t.style.setProperty('--z', z.toFixed(2)); if (t.scrollHeight <= t.clientHeight + 1) break; }
 }
+// Le fil de perles : celles déjà dites ont glissé à gauche. done peut être fractionnaire pendant le glissement.
+function drawFil(done) {
+  const el = $('.fil'), x = ds.list[ds.j];
+  if (!el || !x) return;
+  const w = el.clientWidth, big = w > 700, r = big ? 20 : 15, gap = big ? 70 : 44, sag = big ? 60 : 30, step = r * 2.06, base = 26 + sag, h = base + r + 4;
+  const Y = (px) => base - sag * ((px - w / 2) / (w / 2)) ** 2;
+  let out = '', line = '';
+  for (let px = -10; px <= w + 10; px += 10) line += (line ? 'L' : 'M') + px + ' ' + Y(px).toFixed(1);
+  for (let k = 0; k < x.n; k++) {
+    // u : 0 à droite du vide, 1 à gauche ; la perle qui glisse traverse le vide.
+    const u = Math.max(0, Math.min(1, done - k)), px = u >= 1 ? w / 2 - gap - (done - 1 - k) * step : u <= 0 ? w / 2 + gap + (k - done) * step : w / 2 + gap - u * 2 * gap;
+    if (px > -r && px < w + r) out += `<circle cx="${px.toFixed(1)}" cy="${Y(px).toFixed(1)}" r="${r}" fill="url(#${u > 0.5 ? 'p-on' : 'p-off'})"/>`;
+  }
+  el.setAttribute('viewBox', `0 0 ${w} ${h}`); el.style.height = h + 'px';
+  el.innerHTML = `<defs>${['on', 'off'].map((c) => `<radialGradient id="p-${c}" cx=".36" cy=".3" r=".8"><stop offset="0" class="s1-${c}"/><stop offset=".48" class="s2-${c}"/><stop offset="1" class="s3-${c}"/></radialGradient>`).join('')}</defs><path d="${line}" class="cord"/>${out}`;
+}
+function tapDhikr() {
+  const x = ds.list[ds.j];
+  if (!x || ds.lock) return;
+  const from = dhikrCount(x.id);
+  if (from >= x.n) return goDhikr(1);
+  const k = addDhikr(x.id, x.n), end = k >= x.n, t0 = performance.now(), j = ds.j;
+  const b = $('.ds-n b'); if (b) b.textContent = k; else $('.ds-n .perle')?.classList.add('on');
+  if (navigator.vibrate) navigator.vibrate(end ? [20, 40, 20] : 8);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tick = (t) => { if (ds.j !== j || dhikrCount(x.id) !== k) return; const u = calm ? 1 : Math.min(1, (t - t0) / 260); drawFil(from + 1 - (1 - Math.max(0, u)) ** 3); if (u < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  if (!end) return;
+  ds.lock = true;
+  if (ds.list.every((y) => dhikrCount(y.id) >= y.n)) { dhikrDay.t = { ...dhikrDay.t, [ds.slot]: new Date().toTimeString().slice(0, 5) }; ls.set('nun.dhikr', dhikrDay); }
+  setTimeout(() => { ds.lock = false; if (ds.j === j && $('.ds')) goDhikr(1); }, x.n > 1 ? 650 : 380);
+}
+function goDhikr(dir) {
+  if (ds.lock) return;
+  dhikrAudio.pause();
+  ds.j = Math.max(0, Math.min(ds.list.length, ds.j + dir));
+  drawDhikr();
+  $('.ds')?.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220 });
+}
+window.addEventListener('resize', () => { if ($('.ds') && ds.list[ds.j]) { drawFil(dhikrCount(ds.list[ds.j].id)); fitDhikr(); } });
 // ---------- Hadiths (fawazahmed0/hadith-api, domaine public) ----------
 const HB = 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions';
 const HCOLS = { nawawi: ['Les 40 hadiths de an-Nawawi', 'الأربعون النووية'], bukhari: ['Sahih al-Bukhari', 'صحيح البخاري'], muslim: ['Sahih Muslim', 'صحيح مسلم'] };
@@ -882,44 +971,74 @@ function hSection(c, sec) {
 }
 let hfav = ls.get('nun.hfav', []);
 const isHfav = (c, n) => hfav.some((h) => h.c === c && h.n === n);
-const hadithCard = (h) => {
-  hmem.set(h.c + ':' + h.n, h);
-  const on = isHfav(h.c, h.n);
-  return `<article class="dhikr hadith">
-    <p class="hd-ref">${esc(T(HCOLS[h.c][0]))} · ${h.n}</p>
-    ${h.ar ? `<p class="dk-ar hd-ar" lang="ar" dir="rtl">${esc(h.ar)}</p>` : ''}
-    ${h.tr ? `<p class="dk-tr">${esc(h.tr)}</p>` : ''}
-    <div class="dk-bar"><span></span><div class="hd-act">
-      <button class="chip" data-act="hfav" data-c="${h.c}" data-n="${h.n}" aria-pressed="${on}" aria-label="${on ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${I.heart}</button>
-      ${h.ar ? `<button class="chip" data-act="hcard" data-c="${h.c}" data-n="${h.n}">${I.image}${T`Image`}</button>` : ''}
-    </div></div></article>`;
-};
-function hadithsView(c, sec) {
-  const back = `<div class="top">${backBtn()}<span></span></div>`;
-  if (c === 'favoris') return `${back}<h1 class="two" style="margin-top:16px">${T`Hadiths`}<br><span>${T`Tes favoris`}</span></h1>
-    <div id="hlist">${hfav.length ? [...hfav].reverse().map(hadithCard).join('') : `<p class="empty">${T`Touche le cœur sous un hadith pour le garder ici.`}</p>`}</div>`;
-  if (HCOLS[c]) {
-    const head = `${back}<h1 class="two" style="margin-top:16px">${esc(T(HCOLS[c][0]))}<br><span lang="ar" dir="rtl">${HCOLS[c][1]}</span></h1>`;
-    if (c === 'nawawi' || sec) return `${head}<div id="hlist" data-c="${c}" data-sec="${sec || 1}"><p class="spin">${T`Chargement…`}</p></div>${hcredit}`;
-    return `${head}
-      <form class="hsearch" id="hform" role="search"><input id="hq" type="search" placeholder="${T`Chercher un mot dans ce recueil`}" aria-label="${T`Chercher un mot dans ce recueil`}" enterkeyhint="search"></form>
-      <div id="hlist" data-c="${c}"><p class="spin">${T`Chargement…`}</p></div>${hcredit}`;
-  }
-  return `${back}<h1 class="two" style="margin-top:16px">${T`Hadiths`}<br><span>${T`paroles du Prophète ﷺ`}</span></h1>
-    <div class="plus-grid">${Object.entries(HCOLS).map(([k, [n, ar]]) => `<a class="plus-card" href="#/hadiths/${k}" style="--tone:#4b3a2a"><span class="hd-ar-t" lang="ar" dir="rtl">${ar}</span><b>${esc(T(n))}</b></a>`).join('')}
-      <a class="plus-card" href="#/hadiths/favoris" style="--tone:#5a2f2f">${I.heart}<b>${T`Tes favoris`}</b><small>${T`${hfav.length} hadith(s)`}</small></a></div>${hcredit}`;
+const hTitle = (c, n) => (c === 'nawawi' ? esc(NAWAWI[n - 1][prefs.ui === 'en' ? 1 : 0].replace("'", '’')) : T`Hadith ${n}`);
+const hName = { nawawi: 'An-Nawawi', bukhari: 'Al-Bukhari', muslim: 'Muslim' };
+const hUrl = (c, n, sec = '') => `#/hadiths/${c}/${sec}-${n}`; // sans livre connu, la page le retrouve par le numéro
+const hBook = (b, c, sec) => { const k = b[c].findIndex(([x]) => x === +sec); return k < 0 ? '' : prefs.ui === 'en' ? b[c][k][1].trim() : LIVRES[c][k]; };
+// Le livre d'un hadith : le plus petit intervalle qui contient son numéro.
+const hFind = (b, c, n) => (c === 'nawawi' ? 1 : b[c].filter(([, , f, l]) => n >= f && n <= l).sort((x, y) => x[3] - x[2] - (y[3] - y[2]))[0]?.[0]);
+// Sépare la chaîne de transmission des paroles rapportées, seulement quand le texte est sans ambiguïté (une seule citation).
+function hSplit(t) {
+  const q = t.match(/^([^«“]*)[«“]\s*([^«»“”]+?)\s*[»”]([^«“]*)$/) || t.match(/^([^"]*)"\s*([^"]+?)\s*"([^"]*)$/);
+  if (q && q[2].length > q[1].length * 0.4) return [q[1].trim(), q[2], q[3].replace(/^[\s.‏]+/, '').trim()];
+  const m = /[«“"]/.test(t) ? null : t.match(/^(.{8,260}?\(ﷺ\)[^:]{0,30}:\s*)(.+)$/s) || t.match(/^(.{8,420}?صلى الله عليه و ?سلم[^:]{0,24}:\s*)(.+)$/s);
+  return m && !/\(ﷺ\)|صلى الله عليه/.test(m[2]) ? [m[1].trim(), m[2].trim(), ''] : ['', t, ''];
 }
-const hcredit = `<p class="credits">${'Hadith API (fawazahmed0), domaine public.'}</p>`;
+const hRow = (h, sec) => `<a class="srow" href="${hUrl(h.c, h.n, sec)}"><span class="n">${h.n}</span><span class="t"><b>${h.c === 'nawawi' ? hTitle(h.c, h.n) : hName[h.c]}</b><small>${esc(hSplit(h.tr || h.ar)[1].slice(0, 110))}</small></span></a>`;
+const livre = (c) => `<a class="livre ${c}" href="#/hadiths/${c}"><span class="tranche"><span lang="ar" dir="rtl">${HCOLS[c][1].replace(' ', '<br>')}</span><i></i></span></a>`;
+function hadithsView(c, sec) {
+  const top = (right = '<span></span>') => `<div class="top">${backBtn()}${right}</div>`;
+  if (c === 'favoris') return `${top()}<h1 class="two">${T`Tes favoris`}<br><span>${(hfav.length ? T`${hfav.length} hadith(s)` : T`Aucun pour l'instant`)}</span></h1>
+    <div class="hbooks">${hfav.length ? [...hfav].reverse().map((h) => hRow(h)).join('') : `<p class="empty">${T`Touche le cœur d'un hadith pour le garder ici.`}</p>`}</div>`;
+  if (HCOLS[c]) {
+    if (sec) return `<article class="hread" id="hread" data-c="${c}" data-ref="${esc(sec)}"><p class="spin">${T`Chargement…`}</p></article>`;
+    const head = `${top()}<h1 class="two">${hName[c]}<br><span>${esc(T(HCOLS[c][0]))}</span></h1>`;
+    if (c === 'nawawi') return `${head}<div class="hbooks">${NAWAWI.map((_, k) => `<a class="srow" href="${hUrl('nawawi', k + 1, 1)}"><span class="n">${k + 1}</span><span class="t"><b>${hTitle('nawawi', k + 1)}</b></span></a>`).join('')}</div>`;
+    return `${head}<form class="hsearch" id="hform" role="search"><label class="field">${I.search}<input id="hq" type="search" placeholder="${T`Chercher un mot dans ce recueil`}" aria-label="${T`Chercher un mot dans ce recueil`}" enterkeyhint="search"></label></form>
+      <div id="hlist" data-c="${c}"><p class="spin">${T`Chargement…`}</p></div>`;
+  }
+  const hd = hadithOfDay(), hl = ls.get('nun.hlast', null);
+  return `${top()}
+    <a class="hday first" href="${hUrl('nawawi', hd, 1)}"><span class="vday-k">${T`Hadith du jour`}</span><span class="hq" id="hday-tr">${hTitle('nawawi', hd)}</span><small>${T`An-Nawawi`}, ${T`hadith ${hd}`}</small></a>
+    <div class="etagere">${['nawawi', 'bukhari', 'muslim'].map(livre).join('')}</div>
+    <div class="plaques" aria-hidden="true"><span><b>An-Nawawi</b>${T`${42} hadiths`}</span><span><b>Al-Bukhari</b>${T`${97} livres`}</span><span><b>Muslim</b>${T`${56} livres`}</span></div>
+    <div class="lignes">${hl ? ligne(hUrl(hl.c, hl.n, hl.sec), T`Reprendre`, `${hName[hl.c]}, ${T`hadith ${hl.n}`}`) : ''}${ligne('#/hadiths/favoris', T`Tes favoris`, (hfav.length ? T`${hfav.length} hadith(s)` : T`Aucun pour l'instant`))}</div>
+    <p class="credits">Hadith API (fawazahmed0), ${T`domaine public`}. ${T`Titres proposés par Nūn.`}</p>`;
+}
+const hFail = (box) => { if (box.isConnected) box.innerHTML = `<p class="empty">${T`Les hadiths demandent une connexion la première fois.`}</p>`; };
 function fillHadiths() {
+  if ($('#hread')) return fillHadith();
+  if ($('#hday-tr')) return fillHadithOfDay();
   const box = $('#hlist');
-  if (!box || !box.dataset.c) return;
-  const { c } = box.dataset, fail = () => { if (box.isConnected) box.innerHTML = `<p class="empty">${T`Les hadiths demandent une connexion la première fois.`}</p>`; };
-  if (box.dataset.sec) return hSection(c, box.dataset.sec).then((l) => { if (box.isConnected) box.innerHTML = l.map(hadithCard).join(''); }).catch(fail);
+  if (!box) return;
+  const { c } = box.dataset;
   hBooks().then((b) => {
+    if (box.isConnected) box.innerHTML = `<div class="hbooks">${b[c].map(([k, , f, l]) => `<a class="srow" href="#/hadiths/${c}/${k}-${f}"><span class="n">${k}</span><span class="t"><b>${esc(hBook(b, c, k).replace("'", '’'))}</b><small>${T`Hadiths ${f} à ${l}`}</small></span></a>`).join('')}</div>`;
+  }).catch(() => hFail(box));
+  $('#hform').onsubmit = (e) => { e.preventDefault(); hSearch(c, $('#hq').value); };
+}
+// Un hadith par page.
+async function fillHadith() {
+  const box = $('#hread'), { c, ref } = box.dataset, [s0, n0] = ref.split('-');
+  const back = `<div class="top">${backBtn()}`;
+  try {
+    const b = await hBooks(), sec = +s0 || hFind(b, c, +n0), l = await hSection(c, sec);
     if (!box.isConnected) return;
-    box.innerHTML = `<div class="hbooks">${b[c].map(([k, t, f, l]) => `<a class="srow" href="#/hadiths/${c}/${k}"><span class="n">${k}</span><span class="t"><b>${esc(t)}</b><small>${T`Hadiths ${f} à ${l}`}</small></span><span></span></a>`).join('')}</div>`;
-  }).catch(fail);
-  $('#hform').addEventListener('submit', (e) => { e.preventDefault(); hSearch(c, $('#hq').value); });
+    const k = Math.max(0, l.findIndex((x) => x.n === +n0)), h = l[k], nx = l[k + 1], pv = l[k - 1], on = isHfav(c, h.n);
+    hmem.set(c + ':' + h.n, h); ls.set('nun.hlast', { c, sec, n: h.n });
+    const [nar, said, src] = hSplit(h.tr), aq = nar && h.ar.match(/^([^"]*:\s*)"\s*([^"]+?)\s*"/), [anar, asaid] = aq ? [aq[1], aq[2]] : nar ? hSplit(h.ar) : ['', h.ar], cut = nar && said.search(/[.!?](\s|$)/) + 1, lead = cut > 0 && cut < 190 ? cut : nar && said.length < 190 ? said.length : 0;
+    box.innerHTML = `${back}<span class="muted">${hName[c]}, ${T`${k + 1} sur ${l.length}`}</span><span class="acts"><button class="icon-btn" data-act="hfav" data-c="${c}" data-n="${h.n}" aria-pressed="${on}" aria-label="${T`Ajouter aux favoris`}">${I.heart}</button></span></div>
+      <div class="hbody"><h1 class="two">${hTitle(c, h.n)}${c === 'nawawi' ? '' : `<br><span>${esc(hBook(b, c, sec))}</span>`}</h1>
+        ${h.ar ? `<p class="h-ar ${asaid.length > 230 ? 'long' : ''}" lang="ar" dir="rtl">${esc(asaid)}</p>` : ''}
+        ${nar ? `<p class="h-nar">${esc(nar)}</p>` : ''}
+        ${lead ? `<p class="h-lead">${esc(said.slice(0, lead))}</p>` : ''}${said.length > lead ? `<p class="h-txt">${esc(said.slice(lead).trim())}</p>` : ''}
+        ${src ? `<p class="h-nar">${esc(src)}</p>` : ''}
+        ${anar ? `<details class="credits"><summary>${T`Texte arabe complet`}</summary><p class="h-ar long" lang="ar" dir="rtl">${esc(h.ar)}</p></details>` : ''}</div>
+      <nav class="hnav">${pv ? `<a class="icon-btn" data-act="hgo" href="${hUrl(c, pv.n, sec)}" aria-label="${T`Hadith précédent`}">${I.back}</a>` : ''}
+        <span class="t">${nx ? `<small>${T`Suivant`}</small><b>${hTitle(c, nx.n)}</b>` : `<b>${T`Dernier hadith`}</b>`}</span>
+        ${h.ar ? `<button class="icon-btn" data-act="hcard" data-c="${c}" data-n="${h.n}" aria-label="${T`Image`}">${I.image}</button>` : ''}
+        ${nx ? `<a class="round amber" data-act="hgo" href="${hUrl(c, nx.n, sec)}" aria-label="${T`Hadith suivant`}">${I.fwd}</a>` : ''}</nav>`;
+  } catch { if (box.isConnected) box.innerHTML = `${back}</div><p class="empty">${T`Les hadiths demandent une connexion la première fois.`}</p>`; }
 }
 const fold = (x) => x.normalize('NFD').replace(/[̀-ًͯ-ْٰ]/g, '').toLowerCase();
 async function hSearch(c, q) {
@@ -930,32 +1049,31 @@ async function hSearch(c, q) {
     const ar = /[؀-ۿ]/.test(q), ed = await getJSON(`${HB}/${ar ? 'ara' : hlang()}-${c}.min.json`);
     const hits = ed.hadiths.filter((h) => h.text && fold(h.text).includes(q)).slice(0, 50);
     if (!box.isConnected) return;
-    box.innerHTML = hits.length ? `<p class="hd-count">${T`${hits.length === 50 ? '50+' : hits.length} résultat(s)`}</p>` + hits.map((h) => hadithCard({ c, n: h.hadithnumber, ar: ar ? hclean(h.text) : '', tr: ar ? '' : hclean(h.text) })).join('') : `<p class="empty">${T`Aucun hadith trouvé.`}</p>`;
+    box.innerHTML = hits.length ? `<p class="hd-count">${T`${hits.length === 50 ? '50+' : hits.length} résultat(s)`}</p>` + `<div class="hbooks">${hits.map((h) => hRow({ c, n: h.hadithnumber, ar: '', tr: hclean(h.text) })).join('')}</div>` : `<p class="empty">${T`Aucun hadith trouvé.`}</p>`;
   } catch { if (box.isConnected) box.innerHTML = `<p class="empty">${T`Les hadiths demandent une connexion la première fois.`}</p>`; }
 }
 // Hadith du jour : un des 42 hadiths d'an-Nawawi, le même pour tout le monde ce jour-là.
 const hadithOfDay = () => (Math.floor(Date.parse(today()) / 86400000) % 42) + 1;
+// La première phrase des paroles rapportées, si elle se lit d'un coup ; sinon le titre reste.
 function fillHadithOfDay() {
-  const n = hadithOfDay();
   hSection('nawawi', 1).then((l) => {
-    const h = l.find((x) => x.n === n), ar = $('#hday-ar'), tr = $('#hday-tr');
-    if (!h || !ar) return;
-    hmem.set('nawawi:' + n, h);
-    ar.textContent = h.ar; tr.textContent = h.tr;
-  }).catch(() => { const ar = $('#hday-ar'); if (ar) ar.textContent = T('Disponible avec une connexion.'); });
+    const h = l.find((x) => x.n === hadithOfDay()), el = $('#hday-tr'), [nar, said] = h ? hSplit(h.tr) : [];
+    const cut = nar ? said.search(/[.!?](\s|$)/) : -1, t = cut > 0 ? said.slice(0, cut) : said;
+    if (el && nar && t.length < 190) el.textContent = prefs.ui === 'en' ? `“${t}”` : `« ${t} »`;
+  }).catch(() => {});
 }
 function plusView() {
   return `
-    <h1 class="two" style="margin-top:24px">${T`Plus`}<br><span>${T`pour le cœur et l'esprit`}</span></h1>
-    <div class="plus-grid">
-      <a class="plus-card" href="#/adhkar/matin-soir" style="--tone:#6b4a2d">${I.sun}<b>${T`Adhkars`}</b><small>${T`Matin, soir et après la prière, avec compteur et audio`}</small></a>
-      <a class="plus-card" href="#/hadiths" style="--tone:#4b3a2a">${I.book}<b>${T`Hadiths`}</b><small>${T`Les 40 d'an-Nawawi, Bukhari et Muslim, avec recherche`}</small></a>
+    <h1 class="two">${T`Plus`}<br><span>${T`pour le cœur et l'esprit`}</span></h1>
+    <div class="scenes">
+      <a class="scene" href="#/adhkar">${skyHtml(`<span class="cal" lang="ar" dir="rtl">${SLOTS[isMorning() ? 'matin' : 'soir'][2]}</span>`)}<b>${T`Adhkars`}</b><small>${T`Matin, soir et après la prière`}</small></a>
+      <a class="scene" href="#/hadiths"><div class="etagere">${['nawawi', 'bukhari', 'muslim'].map((c) => livre(c).replace(/^<a/, '<span').replace(/<\/a>$/, '</span>').replace(/ href="[^"]*"/, '')).join('')}</div><b>${T`Hadiths`}</b><small>${T`An-Nawawi, Al-Bukhari et Muslim`}</small></a>
     </div>`;
 }
 function searchView() {
   return `
     <div class="top">${backBtn()}<span></span></div>
-    <h1 class="two" style="margin-top:16px">${T`Rechercher`}<br><span>${T`une sourate ou une voix`}</span></h1>
+    <h1 class="two">${T`Rechercher`}<br><span>${T`une sourate ou une voix`}</span></h1>
     <label class="field" style="margin-top:20px">${I.search}<span class="sr">${T`Recherche`}</span><input id="q" type="search" placeholder="Al-Kahf, 36, Alafasy…" autocomplete="off" data-r="${voice()}"></label>
     <div class="voices hide-sb" id="qvoices">${voiceChips('')}</div>
     <div id="qtext"></div>
@@ -995,12 +1113,13 @@ function fillRead() {
     if (!box.isConnected) return;
     const style = `font-family:${FONTS[prefs.font][0]};font-size:${prefs.size}px;line-height:${SPACING[prefs.spacing][1]}`;
     const cur = st.r && st.s === n && prefs.follow && !st.pre ? st.i : -1;
+    liveVerse.on = null;
     $('#rmeta').textContent = T`Sourate ${n} · page ${v[0].page} · juz' ${v[0].juz}`;
-    const head = `<h1 class="two" style="margin-top:26px;font-size:30px">${NAMES_LATIN[n - 1]}<br><span lang="ar" dir="rtl" class="ar">سورة ${NAMES_AR[n - 1]}</span></h1>
+    const head = `<h1 class="two rt">${NAMES_LATIN[n - 1]}<br><span lang="ar" dir="rtl" class="ar">سورة ${NAMES_AR[n - 1]}</span></h1>
       ${hasBism(n) ? `<p class="bism-line ar" lang="ar" dir="rtl">${BISM}</p>` : ''}
       ${prefs.tajwid ? `<p class="tj-legend">${TJ_LEGEND.map(([c, l]) => `<span><i class="tj-${c}">●</i>${T(l)}</span>`).join('')}</p>` : ''}`;
     if (prefs.flow) {
-      box.innerHTML = `${head}<p class="flow" lang="ar" dir="rtl" style="${style}">${v.map((a, i) => `<button class="fv ${i === cur ? 'on' : ''}" data-i="${i}" data-act="verse" data-s="${n}" aria-label="${T`Verset ${i + 1}`}">${arHtml(a)}<span class="fn" aria-hidden="true">${i + 1}</span></button>`).join(' ')}</p>
+      box.innerHTML = `${head}<p class="flow" lang="ar" dir="rtl" style="${style}">${v.map((a, i) => `<button class="fv ${i === cur ? 'on' : ''}" data-i="${i}" data-act="verse" data-s="${n}" aria-label="${T`Verset ${i + 1}`}"><span class="arv">${arHtml(a)}</span><span class="fn" aria-hidden="true">${i + 1}</span></button>`).join(' ')}</p>
         ${prefs.ph ? `<p class="flow-fr flow-ph">${v.map((a, i) => `<span><b>${i + 1}</b> ${esc(a.ph)}</span>`).join(' ')}</p>` : ''}
         ${prefs.tr ? `<p class="flow-fr">${v.map((a, i) => `<span><b>${i + 1}</b> ${esc(a.fr)}</span>`).join(' ')}</p>` : ''}`;
     } else {
@@ -1012,6 +1131,7 @@ function fillRead() {
             ${prefs.tr ? `<span class="fr">${esc(a.fr)}</span>` : ''}
           </button></li>`).join('')}</ol>`;
     }
+    if (cur >= 0) liveVerse(box);
     const go = box.dataset.goto;
     if (go !== '') {
       box.dataset.goto = '';
@@ -1023,6 +1143,14 @@ function fillRead() {
   });
 }
 
+// Dans Lire, seul le verset récité est découpé en mots : le reste du texte garde sa forme.
+function liveVerse(box) {
+  const old = liveVerse.on, el = prefs.aid && !st.pre && st.verses && st.vs === st.s ? $(`[data-i="${st.i}"] .arv`, box) : null;
+  if (old?.el === el && el) return;
+  if (old?.el.isConnected) old.el.innerHTML = old.html;
+  liveVerse.on = el ? { el, html: el.innerHTML } : null;
+  if (el) { el.innerHTML = wordsHtml(st.verses[st.i], st.s, st.i).replace(/ data-act="word"/g, '').replace(/<small[^>]*><\/small>/g, ''); startKaraoke(); }
+}
 // Crédits photo : en anglais, on traduit les quelques mots français.
 const credit = (src) => (prefs.ui === 'en' ? src.replace(/« /g, '“').replace(/ »/g, '”').replace('domaine public', 'public domain').replace('auteur inconnu', 'unknown author').replace('usage libre', 'free use').replace('(Inde)', '(India)') : src);
 function profileView() {
@@ -1033,9 +1161,8 @@ function profileView() {
   const mk = [...marks].map((k) => k.split(':').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return `
     <div class="top">${backBtn()}<button class="icon-btn" data-act="share-app" aria-label="${T`Partager l'app`}">${I.share}</button></div>
-    <h1 class="two" style="margin-top:16px">${T`Profil`}<br><span>${T`et préférences`}</span></h1>
-    <div class="idcard"><span class="av" aria-hidden="true">${I.logo.replace('currentColor', '#fff4e8')}</span>
-      <span><b style="font-size:18px">${T`Sans compte`}</b><br><small class="muted">${T`Tes préférences restent sur ton appareil. Aucune donnée n'est collectée.`}</small></span></div>
+    <h1 class="two">${T`Profil`}<br><span>${T`et préférences`}</span></h1>
+    <p class="hint">${T`Sans compte`}. ${T`Tes préférences restent sur ton appareil. Aucune donnée n'est collectée.`}</p>
     <div class="statgrid">
       <div><b>${Math.round(week / 60)}</b><small>${T`minutes d'écoute cette semaine`}</small></div>
       <div><b>${stats.verses}</b><small>${T`versets écoutés`}</small></div>
@@ -1054,9 +1181,9 @@ function profileView() {
     ${sw('whole', T`Audio en continu`, T`La sourate en un seul enregistrement, sans coupure entre les versets`)}
     ${sw('chain', T`Enchaîner les sourates`, T`Dans l'ordre du Coran`)}
     <h2 class="sec">${T`Lecture`}</h2>
+    ${aidSeg()}
     <p class="lbl">${T`Taille du texte`}</p>
     <div class="seg sizes" role="radiogroup" aria-label="${T`Taille du texte`}">${SIZES.map((v, k) => `<button role="radio" aria-checked="${prefs.size === v}" data-act="set" data-k="size" data-v="${v}" aria-label="${T`Taille ${k + 1}`}" style="font-size:${12 + k * 2.5}px">A</button>`).join('')}</div>
-    ${sw('wbw', T`Aide à la lecture`, T`Le mot récité est surligné ; touche un mot pour son sens, sa racine et son tajwid`)}
     ${sw('tajwid', T`Tajwid en couleur`, T`Les règles de récitation colorées, avec la légende`)}
     ${sw('ph', T`Phonétique`, T`La prononciation en lettres latines sous l’arabe`)}
     ${sw('tr', T`Traduction`, T`Le sens du verset sous le texte`)}
@@ -1126,7 +1253,7 @@ function renderPlayer() {
   if (!v) getSurah(cur.s).then((vs) => { st.verses = vs; st.vs = cur.s; if (st.open) renderPlayer(); }).catch(() => {});
   const pre = st.r && st.pre;
   const noSync = st.r && st.cont && !st.tm; // enregistrement continu sans horaires de versets
-  const ar = pre ? esc(BISM) : v ? (prefs.wbw ? wordsHtml(v, cur.s, cur.i) : arHtml(v)) : '…';
+  const ar = pre ? esc(BISM) : v ? (prefs.aid && st.r ? wordsHtml(v, cur.s, cur.i) : arHtml(v)) : '…';
   const fr = pre ? lang()[2] : v ? v.fr : '';
   const ph = pre ? BISM_PH : v ? v.ph : '';
   const paused = !st.r || A().paused;
@@ -1136,29 +1263,30 @@ function renderPlayer() {
   // Longueur du verset affiché : en plein écran, la taille du texte s'y adapte pour qu'il tienne toujours à l'écran.
   const len = (pre ? BISM : v ? v.ar : '').length;
   el.dataset.len = len < 70 ? 's' : len < 170 ? 'm' : len < 330 ? 'l' : 'xl';
+  el.dataset.aid = prefs.aid;
+  const vs = st.verses && st.vs === cur.s ? st.verses : [], ghost = (x) => `<p class="ghost" lang="ar" dir="rtl" aria-hidden="true">${x ? esc(x.ar) : ''}</p>`;
   el.innerHTML = `
-    <div class="p-art ${rev(cur.s)}" style="--tone:${surahTone(cur.s)}"><span class="glow"></span>
-      <div class="names"><small lang="ar" dir="rtl">${isMedinan(cur.s) ? 'سورة مدنية' : 'سورة مكية'}</small><span lang="ar" dir="rtl">${NAMES_AR[cur.s - 1]}</span><em>${isMedinan(cur.s) ? T`Médinoise` : T`Mecquoise`}</em></div><span class="fade"></span></div>
-    <div class="p-bar"><button class="glass-btn" data-act="close" aria-label="${T`Fermer le lecteur`}">${I.down}</button>
-      <span style="display:flex;gap:8px"><button class="glass-btn" data-act="fav" aria-pressed="${favs.has(cur.r + ':' + cur.s)}" aria-label="${favs.has(cur.r + ':' + cur.s) ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${favs.has(cur.r + ':' + cur.s) ? I.heartOn : I.heart}</button><button class="glass-btn" data-act="flip" data-k="tr" aria-pressed="${prefs.tr}" aria-label="${T`Traduction`}">${I.bubble}</button><a class="glass-btn" href="#/lire/${cur.s}/${cur.i + 1}" data-act="close-go" aria-label="${T`Lire le texte`}">${I.book}</a><button class="glass-btn" data-act="share-surah" aria-label="${T`Partager la sourate`}">${I.share}</button><button class="glass-btn" data-act="fullscreen" aria-label="${T`Plein écran`}">${I.full}</button><button class="glass-btn" data-act="theme-cycle" aria-label="${T`Changer de thème`}">${I.moon}</button></span></div>
-    <div class="p-body">
-      <div class="p-title"><h1>${NAMES_LATIN[cur.s - 1]}<br><a href="#/recitateur/${r.id}" data-act="close-go" class="p-reciter">${esc(r.name)}</a></h1></div>
-      <button class="p-verse" data-act="verse" data-s="${cur.s}" data-i="${cur.i}" aria-label="${T`Actions pour ce verset`}" ${pre ? 'disabled' : ''}>${noSync ? `<span class="fr">${T`Lecture en continu · le verset en cours n’est pas suivi pour ce récitateur.`}</span>` : `<span class="arv" lang="ar" dir="rtl">${ar}</span>${prefs.ph && ph ? `<span class="ph">${esc(ph)}</span>` : ''}${prefs.tr && fr ? `<span class="fr">${esc(fr)}</span>` : ''}`}</button>
-      <div>
-        <div class="scrub"><span class="js-time">${noSync ? '0:00' : pre ? 'Basmala' : T`Verset ${cur.i + 1}`}</span>
-          <span class="track" data-act="seek" role="slider" tabindex="0" aria-label="${T`Position dans la sourate`}" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${cur.i + 1}"><span class="fill js-fill"></span><span class="knob js-knob"></span></span>
-          <span class="js-dur">${noSync ? '' : n}</span></div>
-      </div>
-      <div class="transport">
-        <button class="tside" data-act="rate" aria-label="${T`Vitesse de lecture ${prefs.rate} fois`}">${prefs.ui === 'en' ? prefs.rate : String(prefs.rate).replace('.', ',')}×</button>
-        <button data-act="prev" aria-label="${T`Sourate précédente`}">${I.prev}</button>
-        <button class="main" data-act="toggle" aria-label="${paused ? T`Lancer la lecture` : T`Pause`}">${paused ? I.play : I.pause}</button>
-        <button data-act="next" aria-label="${T`Sourate suivante`}">${I.next}</button>
-        ${noSync ? '<span></span>' : `<button class="tside" data-act="rep" aria-pressed="${st.rep > 1}" aria-label="${T`Répéter chaque verset (${st.rep} fois)`}">${I.repeat}${st.rep > 1 ? `<span class="badge">${st.rep}</span>` : ''}</button>`}
-      </div>
+    <div class="p-bar"><button class="icon-btn" data-act="close" aria-label="${T`Fermer le lecteur`}">${I.down}</button>
+      <span class="acts"><button class="icon-btn" data-act="fav" aria-pressed="${favs.has(cur.r + ':' + cur.s)}" aria-label="${favs.has(cur.r + ':' + cur.s) ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${favs.has(cur.r + ':' + cur.s) ? I.heartOn : I.heart}</button><button class="icon-btn" data-act="flip" data-k="tr" aria-pressed="${prefs.tr}" aria-label="${T`Traduction`}">${I.bubble}</button><a class="icon-btn" href="#/lire/${cur.s}/${cur.i + 1}" data-act="close-go" aria-label="${T`Lire le texte`}">${I.book}</a><button class="icon-btn" data-act="share-surah" aria-label="${T`Partager la sourate`}">${I.share}</button><button class="icon-btn" data-act="fullscreen" aria-label="${T`Plein écran`}">${I.full}</button></span></div>
+    <div class="p-title"><h1>${NAMES_LATIN[cur.s - 1]}</h1><a href="#/recitateur/${r.id}" data-act="close-go" class="p-reciter">${esc(r.name)}</a></div>
+    <div class="p-scene">${noSync ? `<div class="p-nom"><span class="cal" lang="ar" dir="rtl">${NAMES_AR[cur.s - 1]}</span><p>${T`Lecture en continu · le verset en cours n’est pas suivi pour ce récitateur.`}</p></div>` : `
+      ${ghost(!pre && vs[cur.i - 1])}
+      <button class="p-verse" data-act="verse" data-s="${cur.s}" data-i="${cur.i}" aria-label="${T`Actions pour ce verset`}" ${pre ? 'disabled' : ''}><span class="arv" lang="ar" dir="rtl">${ar}</span>${prefs.ph && ph ? `<span class="ph">${esc(ph)}</span>` : ''}${prefs.tr && fr ? `<span class="fr">${esc(fr)}</span>` : ''}</button>
+      ${ghost(vs[pre ? 0 : cur.i + 1])}`}</div>
+    ${noSync ? '' : `<div class="p-modes" role="group" aria-label="${T`Aide à la lecture`}">${AIDS.map(([m, l]) => `<button data-act="aid" data-v="${m}" aria-pressed="${prefs.aid === m}">${T(l)}</button>`).join('')}</div>`}
+    <div class="scrub"><span class="js-time">${noSync ? '0:00' : pre ? 'Basmala' : cur.i + 1}</span>
+      <span class="track ${!noSync && n <= 30 ? 'seg-n' : ''}" style="--n:${n}" data-act="seek" role="slider" tabindex="0" aria-label="${T`Position dans la sourate`}" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${cur.i + 1}"><span class="rail"><span class="fill js-fill"></span></span></span>
+      <span class="js-dur">${noSync ? '' : n}</span></div>
+    <div class="transport">
+      <button class="tside" data-act="rate" aria-label="${T`Vitesse de lecture ${prefs.rate} fois`}">${prefs.ui === 'en' ? prefs.rate : String(prefs.rate).replace('.', ',')}×</button>
+      <button data-act="prev" aria-label="${T`Sourate précédente`}">${I.prev}</button>
+      <button class="main" data-act="toggle" aria-label="${paused ? T`Lancer la lecture` : T`Pause`}">${paused ? I.play : I.pause}</button>
+      <button data-act="next" aria-label="${T`Sourate suivante`}">${I.next}</button>
+      ${noSync ? '<span></span>' : `<button class="tside" data-act="rep" aria-pressed="${st.rep > 1}" aria-label="${T`Répéter chaque verset (${st.rep} fois)`}">${I.repeat}${st.rep > 1 ? `<span class="badge">${st.rep}</span>` : ''}</button>`}
     </div>`;
   progress();
   startKaraoke();
+  if (prefs.aid === 'mots' && v && !pre && st.r) quranWords(cur.s, cur.i).then((ws) => $$('#player .w small').forEach((g, k) => { g.textContent = (prefs.ui === 'en' ? ws[k]?.translation?.text : ws[k]?.transliteration?.text) || ''; })).catch(() => {});
 }
 
 function renderSheet() {
@@ -1169,11 +1297,11 @@ function renderSheet() {
     <section class="sheet hide-sb" role="dialog" aria-modal="true" aria-label="${T`Réglages de lecture`}">
       <span class="grab" aria-hidden="true"></span>
       <div class="top"><h2>${T`Lecture`}</h2><button class="btn-grad" data-act="close-sheet">${T`Terminé`}</button></div>
+      ${aidSeg()}
       <p class="lbl">${T`Taille du texte`}</p><div class="opts" role="radiogroup" aria-label="${T`Taille du texte`}">${SIZES.map((v, k) => opt('size', v, `<span class="ar" style="font-size:${14 + k * 5}px">ع</span>`, T`Taille ${k + 1}`)).join('')}</div>
       <p class="lbl">${T`Écriture arabe`}</p><div class="opts" role="radiogroup" aria-label="${T`Écriture arabe`}">${FONTS.map(([f, l], k) => opt('font', k, `<span class="ar" style="font-family:${f}">بِسْمِ</span>${l}`, l)).join('')}</div>
       <p class="lbl">${T`Interligne`}</p><div class="seg" style="margin:0" role="radiogroup" aria-label="${T`Interligne`}">${SPACING.map(([l], k) => `<button role="radio" aria-checked="${prefs.spacing === k}" data-act="set" data-k="spacing" data-v="${k}">${T(l)}</button>`).join('')}</div>
       <div style="margin-top:10px">
-        ${sw('wbw', T`Aide à la lecture`, T`Le mot récité est surligné ; touche un mot pour son sens, sa racine et son tajwid`)}
         ${sw('tajwid', T`Tajwid en couleur`, T`Les règles de récitation colorées, avec la légende`)}
         ${sw('ph', T`Phonétique`, T`La prononciation en lettres latines sous l’arabe`)}
         ${sw('tr', T`Traduction`, T`Le sens du verset sous le texte`)}
@@ -1244,15 +1372,17 @@ function render() {
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
   route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths'].includes(p) ? p : '';
   $('#view').innerHTML = route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
-  const navRoute = route === 'recitateur' ? '' : route === 'adhkar' || route === 'hadiths' ? 'plus' : route;
+  const navRoute = route === 'recitateur' ? 'recitateurs' : route === 'adhkar' || route === 'hadiths' ? 'plus' : route;
   $('#view').classList.toggle('tinted', route === 'recitateur');
+  document.documentElement.classList.toggle('focus', !!$('.ds, .hread'));
   $('#view').classList.toggle('pview', route === 'profil'); // Profil : réglages en listes groupées
   $('#view').style.setProperty('--t', (RBY[a] || RECITERS[0]).tone);
   renderSide(navRoute);
   renderDock(navRoute);
   renderPlayer();
   if (route === 'lire') fillRead();
-  if (route === 'adhkar') fillAdhkar();
+  if (route === 'adhkar') fillAdhkar(a);
+  else dhikrAudio.pause();
   if (route === 'hadiths') fillHadiths();
   if (route === '') { setupCarousel(); fillVerseOfDay(); fillHadithOfDay(); }
   if (route === 'profil' && navigator.storage?.estimate) navigator.storage.estimate().then(({ usage }) => { const el = $('#storage'); if (el) el.textContent = T`${downloaded.size} sourate(s) · ${(usage / 1048576).toFixed(0)} Mo utilisés`; });
@@ -1268,7 +1398,7 @@ function fillVerseOfDay() {
 }
 
 function sync() {
-  renderDock(route === 'recitateur' ? '' : route);
+  renderDock(route === 'recitateur' ? 'recitateurs' : route === 'adhkar' || route === 'hadiths' ? 'plus' : route);
   renderPlayer();
   $$('.srow.on').forEach((b) => b.classList.remove('on'));
   if (st.r) $(`.srow[data-r="${st.r}"][data-s="${st.s}"]`)?.classList.add('on');
@@ -1277,6 +1407,7 @@ function sync() {
     let target = null;
     $$('.vlist li, .fv', box).forEach((el) => { const on = +el.dataset.i === st.i && !st.pre; el.classList.toggle('on', on); if (on) target = el; });
     $('.vlist', box)?.classList.add('follow');
+    liveVerse(box);
     if (target && !A().paused && sync.lastScrolled !== `${st.s}:${st.i}`) { sync.lastScrolled = `${st.s}:${st.i}`; target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
 }
@@ -1287,24 +1418,23 @@ function progress() {
   const n = VERSES[cur.s - 1];
   const p = A();
   const part = st.r && p.duration ? p.currentTime / p.duration : 0;
-  // En continu, la barre suit le temps réel de l'enregistrement.
-  const pct = st.r && st.cont ? part * 100 : Math.min(100, ((cur.i + (st.pre ? 0 : part)) / n) * 100);
+  // Avec les horaires, la barre avance verset par verset ; sans eux, elle suit le temps de l'enregistrement.
+  const tm = st.r && st.cont && st.tm && !st.pre && st.tm[st.i];
+  const pct = tm ? ((st.i + Math.max(0, Math.min(1, (p.currentTime - tm.a) / (tm.b - tm.a)))) / n) * 100 : st.r && st.cont ? (st.tm ? 0 : part * 100) : Math.min(100, ((cur.i + (st.pre ? 0 : part)) / n) * 100);
   if (st.r && st.cont && !st.tm) {
     const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
     $$('.js-time').forEach((el) => { el.textContent = mmss(p.currentTime || 0); });
     $$('.js-dur').forEach((el) => { el.textContent = p.duration ? mmss(p.duration) : ''; });
   }
   $$('.js-fill').forEach((el) => { el.style.width = pct + '%'; });
-  $$('.js-knob').forEach((el) => { el.style.left = pct + '%'; });
 }
 
 function setupCarousel() {
   const car = $('#car');
   if (!car) return;
   car.addEventListener('scroll', () => {
-    const k = Math.max(0, Math.min(RECITERS.length - 1, Math.round(car.scrollLeft / 244)));
+    const k = Math.max(0, Math.min(RECITERS.length - 1, Math.round(car.scrollLeft / $('.rcard', car).offsetWidth)));
     $$('.rcard', car).forEach((c, j) => c.classList.toggle('on', j === k));
-    $$('.dots i').forEach((d, j) => d.classList.toggle('on', j === k));
   }, { passive: true });
 }
 
@@ -1366,8 +1496,9 @@ document.addEventListener('click', async (e) => {
     case 'seek': {
       if (!st.r) break;
       const rect = el.getBoundingClientRect();
-      if (st.cont) { if (A().duration) A().currentTime = ((e.clientX - rect.left) / rect.width) * A().duration; break; }
-      goAyah(Math.floor(((e.clientX - rect.left) / rect.width) * VERSES[st.s - 1]));
+      const at = Math.max(0, Math.min(0.9999, (e.clientX - rect.left) / rect.width)), x = at * VERSES[st.s - 1], k = Math.floor(x);
+      if (st.cont) { if (st.tm) A().currentTime = st.tm[k].a + (x - k) * (st.tm[k].b - st.tm[k].a); else if (A().duration) A().currentTime = at * A().duration; break; }
+      goAyah(k);
       break;
     }
     case 'verse': renderVerseSheet(s, i); break;
@@ -1429,13 +1560,11 @@ document.addEventListener('click', async (e) => {
     case 'khatm-reset':
       if (confirm(T('Recommencer ta khatma ? Les sourates cochées seront décochées.'))) { khatm.clear(); ls.set('nun.khatm', []); render(); }
       break;
-    case 'dhikr': {
-      const n = +d.n, k = addDhikr(+d.id, n), card = el.closest('.dhikr');
-      el.querySelector('b').textContent = k;
-      if (k >= n && !card.classList.contains('done')) { card.classList.add('done'); el.insertAdjacentHTML('afterbegin', I.check); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); dhikrProgress(); }
-      else if (navigator.vibrate) navigator.vibrate(8);
-      break;
-    }
+    case 'dhikr': tapDhikr(); break;
+    case 'dhikr-nav': goDhikr(+d.v); break;
+    case 'dhikr-first': ds.j = ds.list.findIndex((x) => dhikrCount(x.id) < x.n); drawDhikr(); break;
+    case 'hgo': e.preventDefault(); location.replace(el.getAttribute('href')); break; // le retour ramène à la liste, pas au hadith d'avant
+    case 'aid': prefs.aid = prefs.aid === d.v ? '' : d.v; savePrefs(); renderPlayer(); break;
     case 'dhikr-play':
       if (dhikrAudio.src === d.src && !dhikrAudio.paused) { dhikrAudio.pause(); break; }
       A().pause(); dhikrAudio.src = d.src; dhikrAudio.play().catch(() => toast(T('Audio indisponible. Vérifie ta connexion ou télécharge la sourate pour l’écouter hors-ligne.')));
@@ -1459,7 +1588,6 @@ document.addEventListener('click', async (e) => {
     }
     case 'word': renderWordSheet(s, i, +d.k).catch(() => toast(T('Texte indisponible hors-ligne.'))); break;
     case 'word-play': if (d.src) playWord(d.src, +d.n); break;
-    case 'dhikr-reset': dhikrDay = { d: today(), c: {} }; ls.set('nun.dhikr', dhikrDay); fillAdhkar(); break;
     case 'sheet': renderSheet(); break;
     case 'close-sheet': closeSheet(); break;
   }
@@ -1510,6 +1638,11 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if ($('#layer .sheet')) closeSheet(); else if (st.open) closePlayer(); }
   if (e.target.matches?.('.track') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); goAyah(st.i + (e.key === 'ArrowRight' ? 1 : -1)); }
+  if ($('.ds') && !st.open && !prefs.tv) {
+    if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); return tapDhikr(); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); return goDhikr(e.key === 'ArrowRight' ? 1 : -1); }
+    if (e.key === 'Escape') return history.back();
+  }
   if (e.key === ' ' && !e.target.matches('input, button, a, [role="slider"]') && st.r) { e.preventDefault(); toggle(); }
 });
 
@@ -1632,8 +1765,8 @@ document.addEventListener('touchend', () => {
 // Mini-lecteur : gauche/droite pour changer de verset, vers le haut pour ouvrir. Feuilles : vers le bas pour fermer.
 let swipe = null;
 document.addEventListener('touchstart', (e) => {
-  const t = e.touches[0], zone = e.target.closest('#player, .mini, .sheet');
-  swipe = zone && e.touches.length === 1 && !e.target.closest('.track, input, select') ? { zone, x: t.clientX, y: t.clientY, at: Date.now(), top: e.target.closest('.p-art, .p-bar, .grab') ? 0 : zone.scrollTop } : null;
+  const t = e.touches[0], zone = e.target.closest('#player, .mini, .sheet, .ds, .hread');
+  swipe = zone && e.touches.length === 1 && !e.target.closest('.track, input, select') ? { zone, x: t.clientX, y: t.clientY, at: Date.now(), top: e.target.closest('.p-bar, .grab') ? 0 : (e.target.closest('.p-scene') || zone).scrollTop } : null;
 }, { passive: true });
 document.addEventListener('touchend', (e) => {
   if (!swipe) return;
@@ -1645,6 +1778,9 @@ document.addEventListener('touchend', (e) => {
   const down = dy > 70 && dy > Math.abs(dx) * 1.5 && top <= 0, up = dy < -50 && -dy > Math.abs(dx) * 1.5;
   if (zone.matches('.sheet')) { if (down) closeSheet(); return; }
   if (zone.matches('#player') && down) return closePlayer();
+  if (horiz && zone.matches('.ds')) return goDhikr(dx < 0 ? 1 : -1);
+  if (zone.matches('.ds')) return;
+  if (zone.matches('.hread')) { if (horiz) $$('.hnav [data-act="hgo"]').find((x) => x.classList.contains('amber') === dx < 0)?.click(); return; }
   if (horiz) {
     if (!st.r) return;
     skipSurah(dx < 0 ? 1 : -1);
