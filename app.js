@@ -34,7 +34,7 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, wbw: false, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
@@ -168,18 +168,125 @@ function getSurah(n) {
     .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
     .then((j) => {
       const [ar, fr, ph, tj] = j.data;
-      return ar.ayahs.map((a, i) => ({
-        ar: n !== 1 && i === 0 && a.text.startsWith(BISM) ? a.text.slice(BISM.length).trim() : a.text,
-        fr: fr.ayahs[i].text, ph: ph.ayahs[i].text, tj: tj.ayahs[i].text, page: a.page, juz: a.juz
-      }));
+      return ar.ayahs.map((a, i) => {
+        const t = n !== 1 && i === 0 ? a.text.replace(BISM_RE, '') : a.text;
+        return { ar: t, fr: fr.ayahs[i].text, ph: ph.ayahs[i].text, tj: t === a.text ? tj.ayahs[i].text : tjTrim(tj.ayahs[i].text, t), page: a.page, juz: a.juz };
+      });
     });
   textCache.set(key, p);
   p.catch(() => textCache.delete(key));
   return p;
 }
+const BISM_RE = new RegExp('^' + BISM.slice(0, 2) + '\u0651?' + BISM.slice(2) + '\\s*');
+// Retire du texte tajwid les mots en tête (la basmala) qui ne sont pas dans le texte du verset.
+const tjTrim = (tj, ar) => { const w = tj.split(' '), extra = w.length - ar.split(' ').length; return extra > 0 ? w.slice(extra).join(' ') : tj; };
 // Tajwid : l'édition quran-tajweed balise chaque règle ainsi : [code[texte] ou [code:id[texte].
 const tajwid = (t) => esc(t).replace(/\[([a-z])(?::\d+)?\[([^\]]*)\]/g, '<span class="tj-$1">$2</span>');
 const arHtml = (a) => (prefs.tajwid && a.tj ? tajwid(a.tj) : esc(a.ar));
+// Découpe un verset en mots (en gardant les couleurs du tajwid, même quand une règle relie deux mots).
+const isArWord = (t) => /[ء-يٱ-ۓ]/.test(t);
+function verseWords(a, tj = prefs.tajwid) {
+  const src = tj && a.tj ? a.tj : a.ar, out = [{ html: '', plain: '', rules: new Set() }];
+  for (const m of src.matchAll(/\[([a-z])(?::\d+)?\[([^\]]*)\]|([^[]+)/g)) {
+    const rule = m[1], parts = (m[2] ?? m[3]).split(' ');
+    parts.forEach((part, j) => {
+      if (j > 0) out.push({ html: '', plain: '', rules: new Set() });
+      if (!part) return;
+      const w = out[out.length - 1];
+      w.html += rule ? `<span class="tj-${rule}">${esc(part)}</span>` : esc(part);
+      w.plain += part;
+      if (rule) w.rules.add(rule);
+    });
+  }
+  let k = 0;
+  return out.filter((w) => w.plain).map((w) => ({ ...w, k: isArWord(w.plain) ? k++ : -1 }));
+}
+// shortcut: le mot récité est estimé au prorata des lettres dans le verset ; passer aux horaires mot à mot de quran.com pour les voix qui les ont.
+const kara = { key: '', cum: [], last: -1, raf: 0 };
+function wordsHtml(a, s, i) {
+  const ws = verseWords(a), lens = ws.filter((w) => w.k >= 0).map((w) => w.plain.replace(/[^ء-يٱ-ۓ]/g, '').length || 1);
+  let c = 0; kara.cum = lens.map((l) => (c += l)); kara.key = s + ':' + i; kara.last = -1;
+  return ws.map((w) => (w.k >= 0 ? `<span class="w" data-act="word" data-s="${s}" data-i="${i}" data-k="${w.k}">${w.html}</span>` : `<span class="wm">${w.html}</span>`)).join(' ');
+}
+function karaoke() {
+  kara.raf = 0;
+  const p = A();
+  if (!st.open || !prefs.wbw || !st.r || st.pre || p.paused || kara.key !== st.s + ':' + st.i) return;
+  let a = 0, b = p.duration;
+  if (st.cont) { if (!st.tm) return; a = st.tm[st.i].a; b = st.tm[st.i].b; }
+  if (b > a && kara.cum.length) {
+    const f = Math.min(0.999, Math.max(0, (p.currentTime - a) / (b - a))) * kara.cum[kara.cum.length - 1];
+    const k = kara.cum.findIndex((x) => x > f);
+    if (k !== kara.last) {
+      kara.last = k;
+      $$('#player .arv .w').forEach((el, j) => { el.classList.toggle('on', j === k); el.classList.toggle('past', j < k); });
+    }
+  }
+  kara.raf = requestAnimationFrame(karaoke);
+}
+const startKaraoke = () => { if (!kara.raf) kara.raf = requestAnimationFrame(karaoke); };
+const TJ_INFO = {
+  h: ['Hamzat al-wasl', "Alif d'appui : il ne se prononce pas quand on enchaîne avec le mot d'avant."],
+  s: ['Lettre muette', 'Écrite mais non prononcée.'],
+  l: ['Lâm solaire', 'Le « l » de « al » ne se prononce pas : la lettre suivante est doublée.'],
+  n: ['Madd naturel', 'Allonger la voyelle de 2 temps.'],
+  p: ['Madd permis', "Voyelle longue suivie d'une hamza dans le mot suivant, ou d'un arrêt : 2, 4 ou 6 temps."],
+  m: ['Madd lâzim', 'Allongement obligatoire de 6 temps.'],
+  o: ['Madd wâjib', "Voyelle longue suivie d'une hamza dans le même mot : 4 à 5 temps."],
+  q: ['Qalqala', 'Les lettres ق ط ب ج د sans voyelle se prononcent avec un léger rebond.'],
+  c: ["Ikhfâ' shafawi", "Mîm sans voyelle devant un bâ' : prononcé caché, avec nasalisation."],
+  f: ["Ikhfâ'", 'Noun sans voyelle ou tanwîn caché devant certaines lettres, avec nasalisation de 2 temps.'],
+  w: ['Idghâm shafawi', 'Mîm sans voyelle fondu dans le mîm suivant, avec nasalisation.'],
+  i: ['Iqlâb', "Noun sans voyelle ou tanwîn devant un bâ' : il devient un mîm, avec nasalisation."],
+  a: ['Idghâm avec ghunna', 'Noun sans voyelle ou tanwîn fondu dans ي ن م و, avec nasalisation.'],
+  u: ['Idghâm sans ghunna', 'Noun sans voyelle ou tanwîn fondu dans ل ou ر, sans nasalisation.'],
+  d: ['Idghâm mutajânisayn', "Deux lettres du même point d'articulation : la première se fond dans la seconde."],
+  b: ['Idghâm mutaqâribayn', "Deux lettres de points d'articulation proches : la première se fond dans la seconde."],
+  g: ['Ghunna', 'Nasalisation de 2 temps sur le noun ou le mîm avec shadda.']
+};
+const wordAudio = new Audio();
+// Fiche d'un mot : sens, phonétique, racine, lemme, règles de tajwid, écoute du mot.
+async function renderWordSheet(s, i, k) {
+  const a = (await getSurah(s))[i], w = verseWords(a, true).find((x) => x.k === k); // la fiche montre toujours les règles de tajwid
+  if (!w) return;
+  pushOv('sheet');
+  const rules = [...w.rules];
+  $('#layer').innerHTML = `<div class="scrim" data-act="close-sheet"></div>
+    <section class="sheet vsheet wsheet hide-sb" role="dialog" aria-modal="true" aria-label="${T`Mot ${k + 1}`}" style="--tone:${surahTone(s)}">
+      <span class="grab" aria-hidden="true"></span>
+      <p class="vday-k">${NAMES_LATIN[s - 1]} · ${s}:${i + 1} · ${T`mot ${k + 1}`}</p>
+      <p class="ws-ar" lang="ar" dir="rtl">${w.html}</p>
+      <p class="ws-ph" id="ws-ph"></p>
+      <dl class="ws-dl">
+        <dt>${prefs.ui === 'en' ? T`Sens` : T`Sens (en anglais)`}</dt><dd id="ws-tr">…</dd>
+        <dt>${T`Racine`}</dt><dd id="ws-root" lang="ar" dir="rtl">…</dd>
+        <dt>${T`Forme de base`}</dt><dd id="ws-lem" lang="ar" dir="rtl">…</dd>
+      </dl>
+      ${rules.length ? `<p class="lbl">${T`Tajwid dans ce mot`}</p>${rules.map((r) => TJ_INFO[r] ? `<p class="ws-tj"><b class="tj-${r}">${T(TJ_INFO[r][0])}</b> ${T(TJ_INFO[r][1])}</p>` : '').join('')}` : ''}
+      <div class="vs-grid ws-act">
+        <button data-act="word-play" data-n="1" disabled>${I.play}<span>${T`Écouter le mot`}</span></button>
+        <button data-act="word-play" data-n="3" disabled>${I.repeat}<span>${T`Répéter 3 fois`}</span></button>
+      </div>
+      <p class="credits">${T`Racines : Quranic Arabic Corpus (GPL). Sens, phonétique et voix du mot : quran.com.`}</p>
+    </section>`;
+  const set = (id, t) => { const el = $('#' + id); if (el) el.textContent = t; };
+  getJSON(`words/${String(s).padStart(3, '0')}.json`).then((roots) => {
+    const [root, lem] = roots[i]?.[k] || [];
+    set('ws-root', root ? [...root].join(' ') : '—'); set('ws-lem', lem || '—');
+  }).catch(() => { set('ws-root', '—'); set('ws-lem', '—'); });
+  getJSON(`https://api.quran.com/api/v4/verses/by_key/${s}:${i + 1}?words=true&word_fields=text_uthmani&word_translation_language=en`).then((j) => {
+    const qw = j.verse.words.filter((x) => x.char_type_name === 'word')[k];
+    if (!qw) throw new Error('mot');
+    set('ws-tr', qw.translation?.text || '—'); set('ws-ph', qw.transliteration?.text || '');
+    $$('#layer [data-act="word-play"]').forEach((b) => { b.dataset.src = 'https://audio.qurancdn.com/' + qw.audio_url; b.disabled = !qw.audio_url; });
+  }).catch(() => set('ws-tr', T('Disponible avec une connexion.')));
+}
+function playWord(src, n) {
+  A().pause();
+  let left = n;
+  wordAudio.onended = () => { if (--left > 0) { wordAudio.currentTime = 0; wordAudio.play().catch(() => {}); } };
+  wordAudio.src = src; wordAudio.play().catch(() => toast(T('Audio indisponible. Vérifie ta connexion ou télécharge la sourate pour l’écouter hors-ligne.')));
+}
 const TJ_LEGEND = [['n', 'Madd'], ['o', 'Madd long'], ['g', 'Ghunna'], ['f', 'Ikhfa'], ['a', 'Idgham'], ['i', 'Iqlab'], ['q', 'Qalqala'], ['h', 'Muette']];
 
 // Verset du jour : le même pour tout le monde ce jour-là, sans serveur.
@@ -386,7 +493,7 @@ players.forEach((p) => {
     if (st.repLeft > 1) { st.repLeft--; p.currentTime = 0; p.play().catch(() => {}); return; }
     goAyah(st.i + 1);
   });
-  p.addEventListener('play', () => { if (p === A()) sync(); });
+  p.addEventListener('play', () => { if (p === A()) { sync(); startKaraoke(); } });
   p.addEventListener('pause', () => { if (p === A()) sync(); });
   p.addEventListener('timeupdate', () => {
     if (p !== A()) return;
@@ -949,6 +1056,7 @@ function profileView() {
     <h2 class="sec">${T`Lecture`}</h2>
     <p class="lbl">${T`Taille du texte`}</p>
     <div class="seg sizes" role="radiogroup" aria-label="${T`Taille du texte`}">${SIZES.map((v, k) => `<button role="radio" aria-checked="${prefs.size === v}" data-act="set" data-k="size" data-v="${v}" aria-label="${T`Taille ${k + 1}`}" style="font-size:${12 + k * 2.5}px">A</button>`).join('')}</div>
+    ${sw('wbw', T`Aide à la lecture`, T`Le mot récité est surligné ; touche un mot pour son sens, sa racine et son tajwid`)}
     ${sw('tajwid', T`Tajwid en couleur`, T`Les règles de récitation colorées, avec la légende`)}
     ${sw('ph', T`Phonétique`, T`La prononciation en lettres latines sous l’arabe`)}
     ${sw('tr', T`Traduction`, T`Le sens du verset sous le texte`)}
@@ -1018,7 +1126,7 @@ function renderPlayer() {
   if (!v) getSurah(cur.s).then((vs) => { st.verses = vs; st.vs = cur.s; if (st.open) renderPlayer(); }).catch(() => {});
   const pre = st.r && st.pre;
   const noSync = st.r && st.cont && !st.tm; // enregistrement continu sans horaires de versets
-  const ar = pre ? esc(BISM) : v ? arHtml(v) : '…';
+  const ar = pre ? esc(BISM) : v ? (prefs.wbw ? wordsHtml(v, cur.s, cur.i) : arHtml(v)) : '…';
   const fr = pre ? lang()[2] : v ? v.fr : '';
   const ph = pre ? BISM_PH : v ? v.ph : '';
   const paused = !st.r || A().paused;
@@ -1050,6 +1158,7 @@ function renderPlayer() {
       </div>
     </div>`;
   progress();
+  startKaraoke();
 }
 
 function renderSheet() {
@@ -1064,6 +1173,7 @@ function renderSheet() {
       <p class="lbl">${T`Écriture arabe`}</p><div class="opts" role="radiogroup" aria-label="${T`Écriture arabe`}">${FONTS.map(([f, l], k) => opt('font', k, `<span class="ar" style="font-family:${f}">بِسْمِ</span>${l}`, l)).join('')}</div>
       <p class="lbl">${T`Interligne`}</p><div class="seg" style="margin:0" role="radiogroup" aria-label="${T`Interligne`}">${SPACING.map(([l], k) => `<button role="radio" aria-checked="${prefs.spacing === k}" data-act="set" data-k="spacing" data-v="${k}">${T(l)}</button>`).join('')}</div>
       <div style="margin-top:10px">
+        ${sw('wbw', T`Aide à la lecture`, T`Le mot récité est surligné ; touche un mot pour son sens, sa racine et son tajwid`)}
         ${sw('tajwid', T`Tajwid en couleur`, T`Les règles de récitation colorées, avec la légende`)}
         ${sw('ph', T`Phonétique`, T`La prononciation en lettres latines sous l’arabe`)}
         ${sw('tr', T`Traduction`, T`Le sens du verset sous le texte`)}
@@ -1347,6 +1457,8 @@ document.addEventListener('click', async (e) => {
         .then((cv) => saveCard(cv, `nun-hadith-${d.c}-${d.n}.png`, T('Image du hadith enregistrée.'))).catch(() => toast(T('Impossible de créer l’image.')));
       break;
     }
+    case 'word': renderWordSheet(s, i, +d.k).catch(() => toast(T('Texte indisponible hors-ligne.'))); break;
+    case 'word-play': if (d.src) playWord(d.src, +d.n); break;
     case 'dhikr-reset': dhikrDay = { d: today(), c: {} }; ls.set('nun.dhikr', dhikrDay); fillAdhkar(); break;
     case 'sheet': renderSheet(); break;
     case 'close-sheet': closeSheet(); break;
