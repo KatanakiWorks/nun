@@ -9,7 +9,7 @@ import { LECONS } from './lecons.js';
 import { KEEP, readBackup } from './backup.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 46; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 47; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------
@@ -141,7 +141,7 @@ function applyTheme() {
   const m = nowMin();
   // Auto : jour entre Fajr et Maghrib si les horaires sont connus, sinon de 6 h à 18 h.
   const day = prayer && prayer.date === today() ? m >= toMin(pt('Fajr')) && m < toMin(pt('Maghrib')) : m >= 360 && m < 1080;
-  const t = prefs.theme === 'auto' ? (day ? 'jour' : 'nuit') : prefs.theme;
+  const t = prefs.theme === 'auto' ? (day && !prefs.tv ? 'jour' : 'nuit') : prefs.theme;
   document.documentElement.dataset.theme = t;
   document.documentElement.classList.toggle('tv', !!prefs.tv);
   document.documentElement.style.setProperty('--ts', prefs.size / 28); // la traduction et la phonétique suivent la taille choisie
@@ -372,6 +372,8 @@ players[1].preload = 'auto';
 // iPhone n'autorise un lecteur à démarrer seul (écran verrouillé) que s'il a été chargé pendant un toucher.
 document.addEventListener('click', () => players.forEach((p) => p.load()), { once: true, capture: true });
 let curP = 0;
+// Les TV Samsung et LG n'ont qu'un décodeur : charger un deuxième son met le premier en pause.
+const SOLO = /Tizen|Web0S|webOS/i.test(navigator.userAgent);
 const A = () => players[curP];
 const blobUrls = [null, null];
 let preKey = null;
@@ -444,8 +446,9 @@ function preloadNext() {
   const key = keyOf(n.pre, n.s, n.i);
   if (preKey === key) return;
   preKey = key;
-  const k = 1 - curP;
-  loadInto(k, n.pre ? audioUrl(st.r, 1, 1) : audioUrl(st.r, n.s, n.i + 1)).then(() => players[k].load());
+  const k = 1 - curP, u = n.pre ? audioUrl(st.r, 1, 1) : audioUrl(st.r, n.s, n.i + 1);
+  if (SOLO) { preKey = null; fetch(u, { mode: 'no-cors' }).catch(() => {}); return; } // le fichier attend dans le cache du navigateur
+  loadInto(k, u).then(() => players[k].load());
 }
 
 async function startAyah() {
@@ -818,7 +821,43 @@ const ramLines = ([day, y]) => {
   const s = !nx ? T`Terminée. Qu'Allah l'accepte de toi.` : T`Juz ${nx}, ${juzPages(nx)} pages` + (late > 1 ? T` · ${late} juz à rattraper` : nx === day ? T` · aujourd'hui` : nx > day ? T` · en avance` : '');
   return ligne('#/lire/' + (JUZ[nx - 1] || '1:1').replace(':', '/'), T`Ta khatma`, s, `<span class="pct">${Math.round(read.size / 0.3)} %</span>`) + ligne('#/doua/iftar', T`Doua de l'iftar`, T`À dire au moment de rompre le jeûne`);
 };
+// ---------- Accueil TV : une scène. On choisit une voix et une sourate, la scène s'éclaire, OK lance ----------
+const TV_SOURATES = [18, 36, 67, 55, 56, 1, 32, 112, 2, 12, 19, 78];
+const tvs = { r: null, s: 18 };
+const tvAt = () => (last && last.r === tvs.r && last.s === tvs.s ? last.i : 0); // on reprend où on s'était arrêté
+function tvStage() {
+  const r = RBY[tvs.r], s = tvs.s, i = tvAt(), ok = hasSurah(tvs.r, s);
+  return `<div class="halo"></div>${portrait(r)}
+    <div class="dit"><p class="cal" lang="ar" dir="rtl" aria-hidden="true">${NAMES_AR[s - 1]}</p>
+      <h1>${NAMES_LATIN[s - 1]}</h1><p class="qui">${esc(r.name)}</p>
+      <button class="tv-go" data-act="tv-play" ${ok ? '' : 'disabled'}>${I.play}${!ok ? T`Non disponible pour cette voix` : i ? T`Reprendre au verset ${i + 1}` : T`Écouter`}</button></div>`;
+}
+function tvHome() {
+  if (!tvs.r) { tvs.r = voice(); tvs.s = last ? last.s : 18; }
+  const ram = ramadan(), sky = nextSky(), vd = verseOfDay(), slot = isMorning() ? 'matin' : 'soir';
+  const l = [...new Set([tvs.s, ...recent.map((x) => x.s), ...[...favs].map((k) => +k.split(':')[1]), ...TV_SOURATES])].slice(0, 16);
+  return `<section class="scene-tv" id="tvstage" style="--tone:${RBY[tvs.r].tone}">${tvStage()}</section>
+    <div class="rang voix hide-sb" role="group" aria-label="${T`Récitateurs`}">${RECITERS.filter((r) => r.photo).sort((x, y) => (y.id === tvs.r) - (x.id === tvs.r)).map((r) => `<button data-act="tv-play" data-r="${r.id}" class="${r.id === tvs.r ? 'on' : ''}">${portrait(r)}<b>${esc(r.short)}</b></button>`).join('')}</div>
+    <div class="rang fil-s hide-sb" role="group" aria-label="${T`Sourates`}">${l.map((s) => `<button data-act="tv-play" data-s="${s}" class="${s === tvs.s ? 'on' : ''}"><span class="cal" lang="ar" dir="rtl" aria-hidden="true">${NAMES_AR[s - 1]}</span><b>${NAMES_LATIN[s - 1]}</b></button>`).join('')}<a href="#/recherche"><b>${T`Toutes les sourates`}</b></a></div>
+    ${ram ? ramHead(ram, sky) : ''}
+    <div class="lignes">${ram ? ramLines(ram) : ''}${prayer ? '' : `<button class="ligne" data-act="prayer-on"><span><b>${T`Horaires de prière`}</b><small>${T`Active-les : le soleil suivra le ciel de ta ville.`}</small></span><span class="am">${T`Activer`}</span></button>`}${ligne('#/adhkar', T(SLOTS[slot][1]), dhikrLeft(slot), perles(slot))}</div>
+    <section class="vday" style="--tone:${surahTone(vd.s)}" aria-label="${T`Verset du jour`}"><p class="vday-k">${T`Verset du jour`}</p>
+      <p class="vday-ar" lang="ar" dir="rtl" id="vday-ar">…</p><p class="vday-fr" id="vday-fr"></p><p class="vday-ref">${NAMES_LATIN[vd.s - 1]}, ${vd.s}:${vd.i + 1}</p>
+      <div class="vday-act"><button class="btn-grad" data-act="playv" data-s="${vd.s}" data-i="${vd.i}">${I.play}${T`Écouter`}</button></div></section>`;
+}
+// La scène suit le bouton choisi à la télécommande (ou touché).
+function tvPick(b) {
+  const { r, s } = b.dataset;
+  if ((r || tvs.r) === tvs.r && (+s || tvs.s) === tvs.s) return;
+  if (r) tvs.r = r; if (s) tvs.s = +s;
+  const box = $('#tvstage');
+  box.innerHTML = tvStage();
+  box.style.setProperty('--tone', RBY[tvs.r].tone);
+  $$('.rang button').forEach((x) => x.classList.toggle('on', x.dataset.r ? x.dataset.r === tvs.r : +x.dataset.s === tvs.s));
+}
+document.addEventListener('focusin', (e) => { const b = e.target.closest('.rang button'); if (b) tvPick(b); });
 function homeView() {
+  if (prefs.tv) return tvHome();
   const cards = RECITERS.map((r, k) => `
     <a class="rcard ${k === 0 ? 'on' : ''}" href="#/recitateur/${r.id}" style="--tone:${r.tone}" aria-label="${T`Voir les sourates de ${esc(r.name)}`}">
       ${portrait(r)}<span class="meta"><b>${esc(r.name)}</b><small>${rinfo(r, T`Coran complet`)}</small></span>
@@ -1490,18 +1529,37 @@ function profileView() {
 // ---------- Cadres communs ----------
 const NAV = [['', 'Accueil', I.home], ['recitateurs', 'Récitateurs', I.mic], ['recherche', 'Rechercher', I.search], ['lire', 'Lire', I.book], ['plus', 'Plus', I.grid], ['profil', 'Profil', I.user]];
 function renderSide(route) {
+  if (prefs.tv) {
+    const np = nextPrayer(), sky = nextSky();
+    $('#side').innerHTML = `<span class="logo">${I.logo}NŪN</span><nav>${NAV.map(([p, l]) => `<a href="#/${p}" ${route === p ? 'aria-current="page"' : ''}>${T(l)}</a>`).join('')}</nav>${prayer ? `<span class="tv-pray"><i></i>${ramadan() ? sky.l : np.l} ${sky.at}<small id="pleft" data-k="${sky.k}">${T`dans ${leftLabel(sky.left)}`}</small></span>` : ''}`;
+    return;
+  }
   $('#side').innerHTML = `<span class="logo">${I.logo}NŪN</span>
     <nav>${NAV.map(([p, l, ic]) => `<a href="#/${p}" ${route === p ? 'aria-current="page"' : ''}>${ic}${T(l)}</a>`).join('')}</nav>
     <h3>${T`Tes voix`}</h3>
     ${prefs.followed.filter((id) => RBY[id]).map((id) => { const r = RBY[id]; return `<a class="fv" href="#/recitateur/${r.id}"><i style="--tone:${r.tone}">${r.photo ? `<img src="${r.photo}" alt="">` : ''}</i><span>${esc(r.short)}<small>${r.country ? T(r.country) : ''}</small></span></a>`; }).join('')}`;
 }
 
+// À la télécommande, redessiner une zone ne doit pas faire perdre le bouton choisi.
+function keepFocus(box, html) {
+  const f = box.contains(document.activeElement) && document.activeElement, k = f && $$('button, a[href], [tabindex="0"]', box).indexOf(f);
+  box.innerHTML = html;
+  if (f) $$('button, a[href], [tabindex="0"]', box)[k]?.focus({ preventScroll: true });
+}
 function renderDock(route) {
   const cur = st.r ? st : last;
   // Les commandes de lecture prennent la couleur du récitateur écouté.
   if (cur) document.documentElement.style.setProperty('--rt', RBY[cur.r].tone);
   document.documentElement.toggleAttribute('data-rt', !!cur);
   const playing = st.r && !A().paused;
+  if (prefs.tv) {
+    const k = cur && cur.r + ':' + cur.s, noSync = st.r && st.cont && !st.tm;
+    keepFocus($('#dock'), !cur ? '' : `<div class="mini tvb"><span class="bar"><i class="js-fill"></i></span>
+      <button class="now" data-act="open" aria-label="${T`Ouvrir le lecteur`}"><b>${NAMES_LATIN[cur.s - 1]}</b><small>${esc(RBY[cur.r].name)}</small></button>
+      <span class="ctrls"><button data-act="prev" aria-label="${T`Sourate précédente`}">${I.prev}</button><button class="pp" data-act="toggle" aria-label="${playing ? T`Pause` : T`Lancer la lecture`}">${playing ? I.pause : I.play}</button><button data-act="next" aria-label="${T`Sourate suivante`}">${I.next}</button></span>
+      <span class="ext"><small><span class="js-time">${noSync ? '0:00' : cur.i + 1}</span> / <span class="js-dur">${noSync ? '' : VERSES[cur.s - 1]}</span></small><button data-act="fav" aria-pressed="${favs.has(k)}" aria-label="${favs.has(k) ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${favs.has(k) ? I.heartOn : I.heart}</button><a href="#/lire/${cur.s}/${cur.i + 1}" aria-label="${T`Lire le texte`}">${I.book}</a><button data-act="open" aria-label="${T`Plein écran`}">${I.full}</button></span></div>`);
+    return progress();
+  }
   $('#dock').innerHTML = `
     <div class="mini" ${cur ? '' : 'hidden'}>
       ${cur ? `<button class="open" data-act="open" aria-label="${T`Ouvrir le lecteur`}"></button>
@@ -1538,7 +1596,7 @@ function renderPlayer() {
   el.dataset.len = len < 70 ? 's' : len < 170 ? 'm' : len < 330 ? 'l' : 'xl';
   el.dataset.aid = prefs.aid;
   const vs = st.verses && st.vs === cur.s ? st.verses : [], ghost = (x) => `<p class="ghost" lang="ar" dir="rtl" aria-hidden="true">${x ? esc(x.ar) : ''}</p>`;
-  el.innerHTML = `
+  keepFocus(el, `
     <div class="p-bar"><button class="icon-btn" data-act="close" aria-label="${T`Fermer le lecteur`}">${I.down}</button>
       <span class="acts"><button class="icon-btn" data-act="fav" aria-pressed="${favs.has(cur.r + ':' + cur.s)}" aria-label="${favs.has(cur.r + ':' + cur.s) ? T`Retirer des favoris` : T`Ajouter aux favoris`}">${favs.has(cur.r + ':' + cur.s) ? I.heartOn : I.heart}</button><button class="icon-btn" data-act="flip" data-k="tr" aria-pressed="${prefs.tr}" aria-label="${T`Traduction`}">${I.bubble}</button><a class="icon-btn" href="#/lire/${cur.s}/${cur.i + 1}" data-act="close-go" aria-label="${T`Lire le texte`}">${I.book}</a><button class="icon-btn" data-act="share-surah" aria-label="${T`Partager la sourate`}">${I.share}</button><button class="icon-btn" data-act="fullscreen" aria-label="${T`Plein écran`}">${I.full}</button></span></div>
     <div class="p-title"><h1>${NAMES_LATIN[cur.s - 1]}</h1><a href="#/recitateur/${r.id}" data-act="close-go" class="p-reciter">${esc(r.name)}</a></div>
@@ -1556,7 +1614,7 @@ function renderPlayer() {
       <button class="main" data-act="toggle" aria-label="${paused ? T`Lancer la lecture` : T`Pause`}">${paused ? I.play : I.pause}</button>
       <button data-act="next" aria-label="${T`Sourate suivante`}">${I.next}</button>
       ${noSync ? '<span></span>' : `<button class="tside" data-act="rep" aria-pressed="${st.rep > 1}" aria-label="${T`Répéter chaque verset (${st.rep} fois)`}">${I.repeat}${st.rep > 1 ? `<span class="badge">${st.rep}</span>` : ''}</button>`}
-    </div>`;
+    </div>`);
   progress();
   startKaraoke();
   if (prefs.aid === 'mots' && v && !pre && st.r) quranWords(cur.s, cur.i).then((ws) => $$('#player .w small').forEach((g, k) => { g.textContent = (prefs.ui === 'en' ? ws[k]?.translation?.text : ws[k]?.transliteration?.text) || ''; })).catch(() => {});
@@ -1663,6 +1721,7 @@ function render() {
   if (route === 'adhkar' || route === 'doua') fillAdhkar(a);
   else dhikrAudio.pause();
   if (route === 'hadiths') fillHadiths();
+  if (route === '' && prefs.tv && !st.open && document.activeElement === document.body) $('.tv-go')?.focus({ preventScroll: true });
   if (route === '') { setupCarousel(); fillVerseOfDay(); fillHadithOfDay(); }
   if (route === 'profil' && navigator.storage?.estimate) navigator.storage.estimate().then(({ usage }) => { const el = $('#storage'); if (el) el.textContent = T`${downloaded.size} sourate(s) · ${(usage / 1048576).toFixed(0)} Mo utilisés`; });
 }
@@ -1717,6 +1776,7 @@ function setupCarousel() {
   }, { passive: true });
 }
 
+const toTop = () => { window.scrollTo(0, 0); $('#view').scrollTop = 0; };
 let toastTimer = 0;
 function toast(msg) {
   let el = $('.toast');
@@ -1734,6 +1794,7 @@ document.addEventListener('click', async (e) => {
   const s = +d.s, i = +d.i;
   switch (d.act) {
     case 'play': play(d.r || voice(), s); break;
+    case 'tv-play': tvPick(el); play(tvs.r, tvs.s, tvAt()); break;
     case 'playv': closeSheet(); play(voice(), s, i); break;
     case 'toggle': toggle(); break;
     case 'prev': skipSurah(-1); break;
@@ -1762,7 +1823,7 @@ document.addEventListener('click', async (e) => {
       st.open = false; closeSheet(true);
       if (document.fullscreenElement) document.exitFullscreen();
       // L'entrée « lecteur ouvert » est remplacée par la page visée : le bouton retour ramène à la page d'avant.
-      if (history.state?.ov) { history.replaceState(null, '', to); render(); window.scrollTo(0, 0); } else location.hash = to;
+      if (history.state?.ov) { history.replaceState(null, '', to); render(); toTop(); } else location.hash = to;
       renderPlayer();
       break;
     }
@@ -1946,7 +2007,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && !e.target.matches('input, button, a, [role="slider"]') && st.r) { e.preventDefault(); toggle(); }
 });
 
-window.addEventListener('hashchange', () => { closeSheet(true); render(); if (!/^#\/lire\/\d+\/\d+/.test(location.hash)) window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { closeSheet(true); render(); if (!/^#\/lire\/\d+\/\d+/.test(location.hash)) toTop(); });
 window.addEventListener('pagehide', () => ls.set('nun.stats', stats));
 setInterval(() => {
   if (prefs.theme === 'auto') applyTheme();
@@ -1981,17 +2042,21 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 let calmTimer = 0;
 function wake() {
   const p = $('#player');
-  clearTimeout(calmTimer);
+  clearTimeout(calmTimer); calmTimer = 0;
   const was = p.classList.contains('calm');
   p.classList.remove('calm');
-  if (st.open && st.r && !A().paused && p.classList.contains('zen')) calmTimer = setTimeout(() => { if (st.open && !A().paused && !$('#layer .sheet')) p.classList.add('calm'); }, 4000);
+  if (st.open && st.r && !A().paused && p.classList.contains('zen')) calmTimer = setTimeout(() => { calmTimer = 0; if (st.open && !$('#layer .sheet')) p.classList.add('calm'); }, 4000);
   return was;
 }
 ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach((ev) => document.addEventListener(ev, () => { if (st.open) wake(); }, { passive: true, capture: true }));
 $('#player').addEventListener('click', (e) => { if (e.target.closest('#player') && $('#player').dataset.waking) { e.preventDefault(); e.stopPropagation(); } }, true);
 // Sur window : passe avant le réveil (document) pour savoir si les commandes étaient cachées au moment du toucher.
 window.addEventListener('pointerdown', () => { $('#player').dataset.waking = st.open && $('#player').classList.contains('calm') ? '1' : ''; }, true);
-players.forEach((p) => { p.addEventListener('play', () => { if (st.open) wake(); }); p.addEventListener('pause', () => { clearTimeout(calmTimer); $('#player').classList.remove('calm'); }); });
+// Entre deux versets, le son s'arrête un instant : seule une vraie pause (plus d'une seconde et demie) ramène les boutons.
+players.forEach((p) => {
+  p.addEventListener('play', () => { if (st.open && !calmTimer && !$('#player').classList.contains('calm')) wake(); });
+  p.addEventListener('pause', () => setTimeout(() => { if (A().paused) { clearTimeout(calmTimer); calmTimer = 0; $('#player').classList.remove('calm'); } }, 1500));
+});
 
 // ---------- Télécommande (mode TV) ----------
 // Flèches : on passe à l'élément le plus proche dans la direction ; OK valide ; Retour revient en arrière.
@@ -2017,7 +2082,12 @@ function moveFocus(dir) {
     if (d < bd) { bd = d; best = el; }
   }
   // Au centre : l'élément n'est jamais caché sous la barre du bas.
-  if (best) { best.focus(); best.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+  if (!best) return;
+  const row = best.closest('.rang'), on = row && !row.contains(document.activeElement) && $('.on', row);
+  if (on) best = on; // en entrant dans un rang, on retrouve son choix au lieu d'en changer
+  best.focus({ preventScroll: true });
+  if (best.closest('.rang, .scene-tv')) { $('#view').scrollTop = 0; best.scrollIntoView({ block: 'nearest', inline: 'center' }); } // la scène reste entière
+  else best.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 document.addEventListener('keydown', (e) => {
   const k = e.key, code = e.keyCode;

@@ -19,7 +19,7 @@ const shades = (h) => ({ 42: mix(h, '#ffffff', .42), 55: mix(h, '#000000', .55),
 export function translate(src) {
   const has = [];
   const css = src.replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace('--t: var(--rt);', Object.values(SHADES).map((n) => `--t${n}: var(--rt${n});`).join(' '))
+    .replace('--t: var(--rt);', '--t: var(--rt); ' + Object.values(SHADES).map((n) => `--t${n}: var(--rt${n});`).join(' '))
     .replace(/color-mix\(in oklab, var\(--t\) ([^()]+)\)/g, (_, k) => `var(--t${SHADES[k]})`)
     .replace(/color-mix\(in oklab, var\(--ink\) (\d+)%, var\(--bg\)\)/g, (_, p) => `rgba(var(--ink-rgb),${p / 100})`)
     // La teinte mêlée au fond : la teinte pleine, sous un voile de la couleur du fond.

@@ -155,6 +155,8 @@ export const EN = {
   'Suivi': 'Following',
   'Suivre': 'Follow',
   'Toutes les sourates': 'All surahs',
+  'Sourates': 'Surahs',
+  'Reprendre au verset {}': 'Resume at verse {}',
   'Chercher une sourate': 'Find a surah',
   'Nom ou numéro de sourate': 'Surah name or number',
   'une sourate ou une voix': 'a surah or a voice',
