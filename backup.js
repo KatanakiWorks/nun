@@ -9,7 +9,7 @@ const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 // k : { verses, reciters (Set), books (Set), lessons (Set), defaults }
 const RULES = {
   'nun.prefs': (x, k) => Object.fromEntries(Object.entries(obj(x)).filter(([n, v]) => {
-    if (!Object.hasOwn(k.defaults, n)) return false;
+    if (!Object.prototype.hasOwnProperty.call(k.defaults, n)) return false;
     if (n === 'followed') return Array.isArray(v) && v.every((r) => k.reciters.has(r));
     if (n === 'tune') return Object.entries(obj(v)).every(([p, m]) => word(p) && int(m, -120, 120)) && obj(v) === v;
     if (n === 'method') return word(v) || int(v, 0, 99);

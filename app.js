@@ -8,7 +8,8 @@ import { NOMS, NVERS } from './noms.js';
 import { LECONS } from './lecons.js';
 import { KEEP, readBackup } from './backup.js';
 
-const VERSION = 45; // la même que dans sw.js (vérifié par selfcheck)
+if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
+const VERSION = 46; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------

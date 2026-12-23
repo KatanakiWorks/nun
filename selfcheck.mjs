@@ -92,3 +92,15 @@ for (const t of ['', '[]', 'null', '{"app":"nun"}', '{"app":"x","data":{}}']) as
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 assert.equal(src('./app.js').match(/const VERSION = (\d+)/)[1], src('./sw.js').match(/nun-shell-v(\d+)/)[1], 'VERSION (app.js) et sw.js doivent être identiques');
 console.log('ok : sauvegarde et version');
+
+// TV anciennes (Chrome 85) : une fois traduit, le style ne contient plus rien que leur moteur ignore.
+const { translate, mix } = await import('./compat.js');
+assert.equal(mix('#3355aa', '#ffffff', 1), 'rgb(51,85,170)');
+const vieux = translate(src('./styles.css'));
+const trop = vieux.css.match(/.{0,60}(?:color-mix|oklch|\d[dsl]v[hw]|:has\(|:is\(|:where\(|:focus-visible|[;{\s]inset(?:-\w+)?:|aspect-ratio|overflow(?:-[xy])?: clip|(?:margin|padding)-(?:inline|block)|[;{\s](?:translate|rotate|scale):|@container|@layer|undefined|NaN).{0,40}/g);
+assert.equal(trop, null, 'non traduit pour les TV : ' + (trop || []).slice(0, 5).join('\n'));
+assert.equal(vieux.css.split('{').length, vieux.css.split('}').length);
+assert.ok(vieux.has.length > 8);
+for (const r of RECITERS) assert.match(r.tone, /^#\w{6}$/, 'couleur à écrire en #rrggbb : ' + r.id);
+for (const f of ['./app.js', './backup.js', './compat.js']) assert.ok(!/Object\.hasOwn\(|\.at\(|\.findLast|structuredClone\(|\.replaceChildren\(|\.toSorted\(|^await /m.test(src(f)), 'fonction trop récente pour les TV : ' + f);
+console.log('ok : style traduit pour les TV anciennes');
