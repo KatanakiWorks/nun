@@ -364,6 +364,8 @@ function verseOfDay() {
 // Deux lecteurs en alternance : pendant qu'un verset joue, le suivant est déjà chargé, donc pas de coupure.
 const players = [$('#audio'), new Audio()];
 players[1].preload = 'auto';
+// iPhone n'autorise un lecteur à démarrer seul (écran verrouillé) que s'il a été chargé pendant un toucher.
+document.addEventListener('click', () => players.forEach((p) => p.load()), { once: true, capture: true });
 let curP = 0;
 const A = () => players[curP];
 const blobUrls = [null, null];
@@ -372,14 +374,20 @@ const st = { r: null, s: 1, i: 0, pre: false, rep: 1, repLeft: 1, verses: null, 
 const audioUrl = (r, s, a) => `https://everyayah.com/data/${RBY[r].folder}/${pad3(s)}${pad3(a)}.mp3`;
 const keyOf = (pre, s, i) => `${st.r}:${pre ? 'b' : s + ':' + i}`;
 
-async function loadInto(k, u) {
-  if (blobUrls[k]) { URL.revokeObjectURL(blobUrls[k]); blobUrls[k] = null; }
+// Adresse à lire : le fichier téléchargé s'il existe, sinon en ligne.
+async function srcFor(u) {
   try {
     const hit = 'caches' in window && await caches.match(u);
-    if (hit) { blobUrls[k] = URL.createObjectURL(await hit.blob()); players[k].src = blobUrls[k]; return; }
+    if (hit) return URL.createObjectURL(await hit.blob());
   } catch { /* cache illisible : on lit en ligne */ }
-  players[k].src = u;
+  return u;
 }
+function setSrc(k, src) {
+  if (blobUrls[k]) URL.revokeObjectURL(blobUrls[k]);
+  blobUrls[k] = src.startsWith('blob:') ? src : null;
+  players[k].src = src;
+}
+const loadInto = async (k, u) => setSrc(k, await srcFor(u));
 // ---------- Audio en continu (cdn.mp3quran.net : une sourate = un fichier, avec l'horaire de chaque verset) ----------
 // files : adresse complète, ou chemin sur Internet Archive.
 const fullUrl = (r, s) => { const f = RBY[r].files?.[s]; return f ? encodeURI(f.startsWith('http') ? f : `https://archive.org/download/${f}`) : `https://cdn.mp3quran.net/audio/${RBY[r].full}/${pad3(s)}.mp3`; };
@@ -421,9 +429,9 @@ players.forEach((p) => p.addEventListener('loadedmetadata', applyRate));
 
 function nextItem() {
   if (st.pre) return { pre: false, s: st.s, i: 0 };
-  if (st.rep > 1) return null;
   if (st.i + 1 < VERSES[st.s - 1]) return { pre: false, s: st.s, i: st.i + 1 };
-  return null;
+  const s = prefs.chain && nextAvail(st.r, st.s, 1);
+  return s ? { pre: hasBism(s), s, i: 0 } : null;
 }
 function preloadNext() {
   const n = nextItem();
@@ -467,7 +475,6 @@ function play(r, s, i = 0) {
   st.i = Math.min(Math.max(0, i), VERSES[st.s - 1] - 1);
   st.pre = st.i === 0 && hasBism(st.s);
   st.repLeft = st.rep;
-  preKey = null;
   const s0 = st.s;
   getSurah(s0).then((v) => { st.verses = v; st.vs = s0; sync(); }).catch(() => {});
   st.cont = contOn(st.r);
@@ -475,12 +482,25 @@ function play(r, s, i = 0) {
   if (st.cont) startSurah(); else startAyah();
 }
 
+// Sourate suivante préparée d'avance : à la fin, elle doit partir sans rien attendre, sinon le téléphone verrouillé endort l'app pendant le silence.
+let ready = null;
+async function prepNext() {
+  const { r } = st, s = prefs.chain && nextAvail(r, st.s, 1), key = r + ':' + s;
+  if (!s || ready?.key === key) return;
+  const [src, tm] = await Promise.all([srcFor(fullUrl(r, s)), getTimings(r, s)]);
+  if (ready?.src.startsWith('blob:')) URL.revokeObjectURL(ready.src);
+  ready = { key, src, tm };
+}
 async function startSurah() {
   const token = (startAyah.n = (startAyah.n || 0) + 1);
   const { r, s, i } = st;
-  players.forEach((p) => p.pause());
-  const [, tm] = await Promise.all([loadInto(curP, fullUrl(r, s)), getTimings(r, s)]);
-  if (token !== startAyah.n) return; // une autre sourate a été demandée entre-temps
+  let tm;
+  if (ready?.key === r + ':' + s) { ({ tm } = ready); setSrc(curP, ready.src); ready = null; } // aucun await ici
+  else {
+    players.forEach((p) => p.pause());
+    [, tm] = await Promise.all([loadInto(curP, fullUrl(r, s)), getTimings(r, s)]);
+    if (token !== startAyah.n) return; // une autre sourate a été demandée entre-temps
+  }
   st.tm = tm;
   st.pre = !(i > 0 && tm) && hasBism(s);
   try { A().currentTime = i > 0 && tm ? tm[i].a : 0; } catch { /* pas encore chargé */ }
@@ -489,6 +509,7 @@ async function startSurah() {
   ls.set('nun.last', last);
   sync();
   updateMedia();
+  prepNext();
 }
 // Suit le verset en cours dans l'enregistrement continu, et gère la répétition d'un verset.
 function contTick(t) {
@@ -574,8 +595,6 @@ function setRep() {
   const steps = [1, 3, 5, 10];
   st.rep = steps[(steps.indexOf(st.rep) + 1) % steps.length];
   st.repLeft = st.rep;
-  preKey = null;
-  if (st.rep === 1) preloadNext();
   toast(st.rep > 1 ? T`Chaque verset sera répété ${st.rep} fois.` : T('Répétition désactivée.'));
   sync();
 }
