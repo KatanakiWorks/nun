@@ -1,14 +1,14 @@
 // Service worker : l'app et les textes déjà ouverts restent disponibles hors-ligne.
 // L'audio n'est pas géré ici : l'app le range elle-même dans le cache « nun-audio » quand on télécharge une sourate.
-const SHELL = 'nun-shell-v48';
+const SHELL = 'nun-shell-v49';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'adhkar.js', 'adhkar-data.js', 'titles.js', 'doua.js', 'noms.js', 'lecons.js', 'backup.js', 'compat.js', 'hadith-books.json', 'data.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'portraits/alafasy.webp', 'portraits/husary.webp', 'portraits/muaiqly.webp',
+  'portraits/alafasy.webp', 'portraits/muaiqly.webp',
   'portraits/dosari.webp', 'portraits/ghamdi.webp', 'portraits/minshawi.webp',
-  'portraits/sudais.webp', 'portraits/shuraim.webp', 'portraits/ajmi.webp', 'portraits/juhany.webp', 'portraits/hudhaify.webp', 'portraits/jibreel.webp',
-  'portraits/qatami.webp', 'portraits/mustafaismail.webp', 'portraits/budair.webp', 'portraits/jaber.webp', 'portraits/banna.webp', 'portraits/abdulbasit.webp',
-  'portraits/islamsobhi.webp', 'portraits/baleela.webp', 'portraits/matroud.webp', 'portraits/thubaity.webp', 'portraits/badrturki.webp', 'portraits/salehtalib.webp', 'portraits/refaat.webp', 'portraits/hazza.webp'
+  'portraits/sudais.webp', 'portraits/shuraim.webp', 'portraits/juhany.webp', 'portraits/hudhaify.webp', 'portraits/jibreel.webp',
+  'portraits/qatami.webp', 'portraits/mustafaismail.webp', 'portraits/budair.webp', 'portraits/jaber.webp', 'portraits/abdulbasit.webp',
+  'portraits/baleela.webp', 'portraits/matroud.webp', 'portraits/thubaity.webp', 'portraits/badrturki.webp', 'portraits/salehtalib.webp', 'portraits/refaat.webp', 'portraits/hazza.webp'
 ];
 
 self.addEventListener('install', (e) => {

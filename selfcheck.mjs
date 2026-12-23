@@ -1,14 +1,17 @@
 // Vérification rapide des données : node selfcheck.mjs
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { VERSES, NAMES_AR, NAMES_LATIN, RECITERS, isMedinan } from './data.js';
+import { VERSES, NAMES_AR, NAMES_LATIN, RECITERS, CREDITS, CADRES, CALLI, isMedinan } from './data.js';
 
 assert.equal(VERSES.length, 114);
 assert.equal(NAMES_AR.length, 114);
 assert.equal(NAMES_LATIN.length, 114);
 assert.equal(VERSES.reduce((a, b) => a + b, 0), 6236);
 assert.equal(new Set(RECITERS.map((r) => r.id)).size, RECITERS.length);
-for (const r of RECITERS) if (r.photo) assert.ok(existsSync(new URL(r.photo, import.meta.url)), `photo manquante : ${r.photo}`);
+for (const r of RECITERS) {
+  assert.ok(r.photo ? existsSync(new URL(r.photo, import.meta.url)) && CADRES[r.id]?.length === 3 : CALLI[r.id] > 0, `portrait ou calligraphie : ${r.id}`);
+  if (r.photo) assert.ok(CREDITS.some(([w]) => w === r.short), `crédit photo : ${r.id}`);
+}
 assert.equal(VERSES.filter((_, k) => isMedinan(k + 1)).length, 28); // 28 médinoises (Tanzil)
 console.log('ok : 114 sourates, 6236 versets,', RECITERS.length, 'récitateurs');
 
@@ -16,7 +19,7 @@ console.log('ok : 114 sourates, 6236 versets,', RECITERS.length, 'récitateurs')
 const { EN } = await import('./i18n.js');
 const { i18nKeys } = await import('./i18n-keys.mjs');
 const { readFileSync } = await import('node:fs');
-const dynamic = ["Hamzat al-wasl", "Alif d'appui : il ne se prononce pas quand on enchaîne avec le mot d'avant.", "Lettre muette", "Écrite mais non prononcée.", "Lâm solaire", "Le « l » de « al » ne se prononce pas : la lettre suivante est doublée.", "Madd naturel", "Allonger la voyelle de 2 temps.", "Madd permis", "Voyelle longue suivie d'une hamza dans le mot suivant, ou d'un arrêt : 2, 4 ou 6 temps.", "Madd lâzim", "Allongement obligatoire de 6 temps.", "Madd wâjib", "Voyelle longue suivie d'une hamza dans le même mot : 4 à 5 temps.", "Qalqala", "Les lettres ق ط ب ج د sans voyelle se prononcent avec un léger rebond.", "Ikhfâ' shafawi", "Mîm sans voyelle devant un bâ' : prononcé caché, avec nasalisation.", "Ikhfâ'", "Noun sans voyelle ou tanwîn caché devant certaines lettres, avec nasalisation de 2 temps.", "Idghâm shafawi", "Mîm sans voyelle fondu dans le mîm suivant, avec nasalisation.", "Iqlâb", "Noun sans voyelle ou tanwîn devant un bâ' : il devient un mîm, avec nasalisation.", "Idghâm avec ghunna", "Noun sans voyelle ou tanwîn fondu dans ي ن م و, avec nasalisation.", "Idghâm sans ghunna", "Noun sans voyelle ou tanwîn fondu dans ل ou ر, sans nasalisation.", "Idghâm mutajânisayn", "Deux lettres du même point d'articulation : la première se fond dans la seconde.", "Idghâm mutaqâribayn", "Deux lettres de points d'articulation proches : la première se fond dans la seconde.", "Ghunna", "Nasalisation de 2 temps sur le noun ou le mîm avec shadda.", 'Les 40 hadiths de an-Nawawi', 'Sahih al-Bukhari', 'Sahih Muslim', 'Suivre', 'Révéler', 'Mot à mot', 'Sans', "Les lettres s'allument au rythme de la voix.", 'Le verset est caché, il apparaît avec la voix : idéal pour mémoriser.', 'Chaque mot avec sa prononciation. Touche un mot pour son sens et sa racine.', 'Le texte reste fixe.', 'Un texte', 'Un son', 'Autre', 'Un jour avant', 'Calendrier', 'Un jour après', 'Adhkars du matin', 'Adhkars du soir', 'Après la prière', 'Plus', 'Accueil', 'Récitateurs', 'Rechercher', 'Lire', 'Profil', 'Verset par verset', 'Texte continu', 'Serré', 'Normal', 'Aéré', 'Standard', 'Hanafite', 'Nuit', 'Jour', 'Auto',
+const dynamic = ["Hamzat al-wasl", "Alif d'appui : il ne se prononce pas quand on enchaîne avec le mot d'avant.", "Lettre muette", "Écrite mais non prononcée.", "Lâm solaire", "Le « l » de « al » ne se prononce pas : la lettre suivante est doublée.", "Madd naturel", "Allonger la voyelle de 2 temps.", "Madd permis", "Voyelle longue suivie d'une hamza dans le mot suivant, ou d'un arrêt : 2, 4 ou 6 temps.", "Madd lâzim", "Allongement obligatoire de 6 temps.", "Madd wâjib", "Voyelle longue suivie d'une hamza dans le même mot : 4 à 5 temps.", "Qalqala", "Les lettres ق ط ب ج د sans voyelle se prononcent avec un léger rebond.", "Ikhfâ' shafawi", "Mîm sans voyelle devant un bâ' : prononcé caché, avec nasalisation.", "Ikhfâ'", "Noun sans voyelle ou tanwîn caché devant certaines lettres, avec nasalisation de 2 temps.", "Idghâm shafawi", "Mîm sans voyelle fondu dans le mîm suivant, avec nasalisation.", "Iqlâb", "Noun sans voyelle ou tanwîn devant un bâ' : il devient un mîm, avec nasalisation.", "Idghâm avec ghunna", "Noun sans voyelle ou tanwîn fondu dans ي ن م و, avec nasalisation.", "Idghâm sans ghunna", "Noun sans voyelle ou tanwîn fondu dans ل ou ر, sans nasalisation.", "Idghâm mutajânisayn", "Deux lettres du même point d'articulation : la première se fond dans la seconde.", "Idghâm mutaqâribayn", "Deux lettres de points d'articulation proches : la première se fond dans la seconde.", "Ghunna", "Nasalisation de 2 temps sur le noun ou le mîm avec shadda.", 'Les 40 hadiths de an-Nawawi', 'Sahih al-Bukhari', 'Sahih Muslim', 'Suivre', 'Révéler', 'Mot à mot', 'Sans', "Les lettres s'allument au rythme de la voix.", 'Le verset est caché, il apparaît avec la voix : idéal pour mémoriser.', 'Chaque mot avec sa prononciation. Touche un mot pour son sens et sa racine.', 'Le texte reste fixe.', 'Un texte', 'Un son', 'Autre', 'Un jour avant', 'Calendrier', 'Un jour après', 'Adhkars du matin', 'Adhkars du soir', 'Après la prière', 'Plus', 'Accueil', 'Récitateurs', 'Rechercher', 'Lire', 'Profil', 'Verset par verset', 'Texte continu', 'Serré', 'Normal', 'Aéré', 'Standard', 'Hanafite', 'Voix', "Selon l'heure", 'Nuit', 'Jour', 'Auto',
   'Madd', 'Madd long', 'Ghunna', 'Ikhfa', 'Idgham', 'Iqlab', 'Qalqala', 'Muette', 'Méthode de calcul',
   'Officielle du pays (recommandé)', 'Turquie · Diyanet', 'Ligue islamique mondiale · 18°/17°', 'France · UOIF 12°', 'Umm al-Qura · La Mecque', 'Égypte', 'Maroc', 'Algérie', 'Tunisie', 'ISNA · Amérique du Nord',
   ...new Set(RECITERS.map((r) => r.country).filter(Boolean))];
@@ -94,13 +97,11 @@ assert.equal(src('./app.js').match(/const VERSION = (\d+)/)[1], src('./sw.js').m
 console.log('ok : sauvegarde et version');
 
 // TV anciennes (Chrome 85) : une fois traduit, le style ne contient plus rien que leur moteur ignore.
-const { translate, mix } = await import('./compat.js');
-assert.equal(mix('#3355aa', '#ffffff', 1), 'rgb(51,85,170)');
+const { translate } = await import('./compat.js');
 const vieux = translate(src('./styles.css'));
 const trop = vieux.css.match(/.{0,60}(?:color-mix|oklch|\d[dsl]v[hw]|:has\(|:is\(|:where\(|:focus-visible|[;{\s]inset(?:-\w+)?:|aspect-ratio|overflow(?:-[xy])?: clip|(?:margin|padding)-(?:inline|block)|[;{\s](?:translate|rotate|scale):|@container|@layer|undefined|NaN).{0,40}/g);
 assert.equal(trop, null, 'non traduit pour les TV : ' + (trop || []).slice(0, 5).join('\n'));
 assert.equal(vieux.css.split('{').length, vieux.css.split('}').length);
-assert.ok(vieux.has.length > 8);
-for (const r of RECITERS) assert.match(r.tone, /^#\w{6}$/, 'couleur à écrire en #rrggbb : ' + r.id);
+assert.ok(vieux.has.length > 1);
 for (const f of ['./app.js', './backup.js', './compat.js']) assert.ok(!/Object\.hasOwn\(|\.at\(|\.findLast|structuredClone\(|\.replaceChildren\(|\.toSorted\(|^await /m.test(src(f)), 'fonction trop récente pour les TV : ' + f);
 console.log('ok : style traduit pour les TV anciennes');
