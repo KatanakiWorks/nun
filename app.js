@@ -6,6 +6,10 @@ import { ADHKAR_DATA } from './adhkar-data.js';
 import { DOUA } from './doua.js';
 import { NOMS, NVERS } from './noms.js';
 import { LECONS } from './lecons.js';
+import { KEEP, readBackup } from './backup.js';
+
+const VERSION = 45; // la même que dans sw.js (vérifié par selfcheck)
+const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -1354,6 +1358,67 @@ function liveVerse(box) {
 }
 // Crédits photo : en anglais, on traduit les quelques mots français.
 const credit = (src) => (prefs.ui === 'en' ? src.replace(/« /g, '“').replace(/ »/g, '”').replace('domaine public', 'public domain').replace('auteur inconnu', 'unknown author').replace('usage libre', 'free use').replace('(Inde)', '(India)') : src);
+const ligneBtn = (act, t, s) => `<button class="ligne" data-act="${act}"><span><b>${t}</b><small>${s}</small></span>${I.fwd}</button>`;
+// ---------- Sauvegarde ----------
+function saveBackup() {
+  const data = Object.fromEntries(KEEP.map((k) => [k, ls.get(k, null)]));
+  data['nun.stats'] = stats; // l'enregistrement est différé de quelques secondes
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'nun', date: new Date().toISOString(), data })], { type: 'application/json' }));
+  a.download = `nun-sauvegarde-${today()}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(T('Sauvegarde enregistrée dans tes téléchargements.'));
+}
+let backup = null;
+function pickBackup() {
+  const f = document.createElement('input');
+  f.type = 'file'; f.accept = '.json,application/json';
+  f.onchange = async () => {
+    const file = f.files[0];
+    if (!file) return;
+    backup = file.size < 5e6 ? readBackup(await file.text(), { verses: VERSES, reciters: new Set(RECITERS.map((r) => r.id)), books: new Set(Object.keys(hName)), lessons: new Set(LECONS.map((l) => l.id)), defaults: DEFAULTS }) : null;
+    if (!backup) return toast(T('Ce fichier n’est pas une sauvegarde de Nūn.'));
+    const d = backup.data, n = (k) => (d[k] || []).length;
+    pushOv('sheet');
+    $('#layer').innerHTML = `<div class="scrim" data-act="close-sheet"></div><section class="sheet hide-sb" role="dialog" aria-modal="true" aria-label="${T`Restaurer cette sauvegarde ?`}">
+      <span class="grab" aria-hidden="true"></span><h2>${T`Restaurer cette sauvegarde ?`}</h2>${backup.date ? `<p class="lead">${T`Faite le ${backup.date.toLocaleDateString(prefs.ui, { day: 'numeric', month: 'long', year: 'numeric' })}`}</p>` : ''}
+      <div class="lignes info">${[[T`Favoris`, n('nun.favs') + n('nun.hfav')], [T`Ma khatma`, T`${n('nun.khatm')} sourate(s)`], [T`Marque-pages`, n('nun.marks')], [T`Leçons terminées`, T`${n('nun.lecons')} sur ${LECONS.length}`]].map(([t, v]) => `<div class="ligne"><span><b>${t}</b></span><i>${v}</i></div>`).join('')}</div>
+      <p class="lead sm">${T`Elle remplacera ce qui est sur cet appareil. Les sourates téléchargées ici ne changent pas.`}</p>
+      <button class="btn-grad big" data-act="restore">${T`Restaurer`}</button><button class="btn-line" data-act="close-sheet">${T`Annuler`}</button></section>`;
+  };
+  f.click();
+}
+function restoreBackup() {
+  if (!backup) return;
+  players.forEach((p) => p.pause()); // la lecture réécrirait la position restaurée
+  KEEP.forEach((k) => (backup.data[k] == null ? localStorage.removeItem(k) : ls.set(k, backup.data[k])));
+  Object.assign(stats, { days: {}, verses: 0 }, backup.data['nun.stats']); // réenregistré à la fermeture de la page
+  location.reload();
+}
+// ---------- Confidentialité et signalement ----------
+function privacyView() {
+  const bl = (t, p) => `<h2 class="sec">${t}</h2><p class="lead">${p}</p>`;
+  return `<div class="conf"><div class="top">${backBtn()}<span></span></div>
+    <h1 class="two">${T`Confidentialité`}<br><span>${T`Nūn n'a ni compte, ni publicité, ni mesure d'audience.`}</span></h1>
+    ${bl(T`Ce qui reste sur ton appareil`, T`Tes favoris, ta khatma, tes marque-pages, tes leçons, ton temps d'écoute, tes réglages et tes sourates téléchargées. Nūn ne les reçoit jamais.`)}
+    ${bl(T`Ta position`, T`Seulement si tu actives les horaires. Elle est arrondie à environ 1 km, puis envoyée à aladhan.com pour calculer les prières. La direction de la Qibla est calculée sur ton appareil.`)}
+    ${bl(T`Les sites qui fournissent le contenu`, T`Comme tout site que tu ouvres, ils voient ton adresse IP et ce que tu demandes : une sourate, un mot recherché.`)}
+    <div class="lignes info">${[[T`Récitations`, 'everyayah.com, mp3quran.net, archive.org, naatify.com'], [T`Textes et recherche`, 'alquran.cloud, quran.com, jsdelivr.net'], [T`Invocations`, 'hisnmuslim.com'], [T`Horaires de prière`, 'aladhan.com'], [T`Polices et hébergement`, 'Google Fonts, GitHub Pages']].map(([t, s]) => `<div class="ligne"><span><b>${t}</b><small>${s}</small></span></div>`).join('')}</div>
+    ${bl(T`Tout effacer`, T`Supprime l'app et les données du site dans ton navigateur : il ne reste rien.`)}
+    <p class="credits">${T`Mise à jour : décembre 2026`}</p></div>`;
+}
+const rp = { k: 0, h: '', t: '' }; // signalement : type, adresse et nom de la dernière page ouverte
+const REPORT = ['Un texte', 'Un son', 'Autre'];
+const reportView = () => `<div class="conf"><div class="top">${backBtn()}<span></span></div>
+    <h1 class="two">${T`Signaler`}<br><span>${T`une erreur ou une idée`}</span></h1>
+    <p class="lbl">${T`De quoi s'agit-il ?`}</p><div class="seg" role="radiogroup" aria-label="${T`De quoi s'agit-il ?`}">${REPORT.map((l, k) => `<button role="radio" aria-checked="${rp.k === k}" data-act="rp" data-v="${k}">${T(l)}</button>`).join('')}</div>
+    ${rp.t ? `<div id="rpw"><p class="lbl">${T`Où ?`}</p><div class="ligne"><span><b>${esc(rp.t)}</b><small>${T`La dernière page ouverte`}</small></span><button class="rm" data-act="rp-page">${T`Retirer`}</button></div></div>` : ''}
+    <label class="lbl" for="rpm">${T`Que faut-il corriger ?`}</label><textarea id="rpm" maxlength="1500"></textarea>
+    <button class="btn-grad big" data-act="rp-send">${T`Ouvrir mon e-mail`}</button><p class="lead sm">${T`Ton message s'ouvre déjà écrit, avec la version de Nūn. Rien ne part avant que tu l'envoies.`}</p></div>`;
+function sendReport() {
+  const body = [$('#rpm').value.trim(), '', rp.t && `${rp.t} : ${appUrl(rp.h)}`, `Nūn ${VERSION}`].filter((x, k) => x || k === 1).join('\n');
+  location.href = `mailto:${MAIL}?subject=${encodeURIComponent('Nūn : ' + T(REPORT[rp.k]))}&body=${encodeURIComponent(body)}`;
+}
 function profileView() {
   const sw = (k, label, hint) => `<div class="swrow"><span><b>${label}</b><small>${hint}</small></span><button class="switch" role="switch" aria-checked="${!!prefs[k]}" aria-label="${label}" data-act="flip" data-k="${k}"></button></div>`;
   const week = Object.entries(stats.days).filter(([d]) => (Date.now() - new Date(d)) / 86400000 < 7).reduce((a, [, s]) => a + s, 0);
@@ -1392,7 +1457,7 @@ function profileView() {
     <p class="lbl">${T`Langue de la traduction`}</p>
     <select class="field pselect" id="tl" aria-label="${T`Langue de la traduction`}">${LANGS.map(([id, l]) => `<option value="${id}" ${lang()[0] === id ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <h2 class="sec">${T`Horaires de prière`}</h2>
-    ${prayer ? `<div class="swrow"><span><b>${T`Activés`}</b><small>${T`Ta position arrondie reste sur l'appareil.`}</small></span><button class="btn-line" data-act="prayer-off">${T`Désactiver`}</button></div>
+    ${prayer ? `<div class="swrow"><span><b>${T`Activés`}</b><small>${T`Ta position, arrondie à 1 km environ, est envoyée à aladhan.com pour les calculer.`}</small></span><button class="btn-line" data-act="prayer-off">${T`Désactiver`}</button></div>
     <p class="lbl">${T`Méthode de calcul · choisis celle de ta mosquée`}</p>
     <select class="field pselect" id="pm" aria-label="${T`Méthode de calcul`}">${METHODS.map(([v, l]) => `<option value="${v}" ${prefs.method === v ? 'selected' : ''}>${T(l)}</option>`).join('')}</select>
     <p class="lbl">${T`Heure du Asr`}</p>
@@ -1410,9 +1475,13 @@ function profileView() {
     <p class="muted" style="font-size:12px;margin:8px 2px 0">${prayer ? T`Auto : jour de Fajr (${pt('Fajr')}) à Maghrib (${pt('Maghrib')}), nuit le reste du temps.` : T`Auto : jour de 6 h à 18 h, nuit le reste du temps.`}</p>
     <h2 class="sec">${T`Stockage`}</h2>
     <div class="swrow"><span><b>${T`Sourates hors-ligne`}</b><small id="storage">${T`${downloaded.size} sourate(s) téléchargée(s)`}</small></span><button class="btn-line" data-act="clear-dl">${T`Vider`}</button></div>
+    <h2 class="sec">${T`Tes données`}</h2>
+    <p class="lead sm">${T`Favoris, khatma, marque-pages, leçons et réglages ne sont gardés que sur cet appareil.`}</p>
+    <div class="lignes">${ligneBtn('backup', T`Sauvegarder`, T`Un petit fichier à garder ou à t'envoyer`)}${ligneBtn('backup-pick', T`Restaurer`, T`Depuis un fichier de sauvegarde`)}</div>
     <h2 class="sec">${T`Partager Nūn`}</h2>
     <button class="btn-grad" data-act="share-app">${I.share}${T`Envoyer l'app à un proche`}</button>
     <h2 class="sec">${T`À propos`}</h2>
+    <div class="lignes">${MAIL ? ligne('#/signaler', T`Signaler une erreur`, T`Un texte, un son ou un problème`) : ''}${ligne('#/confidentialite', T`Confidentialité`, T`Ce que Nūn garde et ce qui sort`)}</div>
     <p class="credits">${T`Nūn est gratuit, sans publicité et sans compte.`}<br>${T`Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique via alquran.cloud. Audio : everyayah.com, mp3quran.net, Internet Archive et naatify.com (Be Heaven).`}</p>
     <details class="credits"><summary>${T`Crédits des photos`}</summary>${T`(Wikimedia Commons, fond retiré) :`}<br>${CREDITS.filter(([who]) => RECITERS.some((r) => r.photo && r.short === who)).map(([who, src]) => `${esc(who)} : ${esc(credit(src))}`).join('<br>')}</details>`;
 }
@@ -1567,16 +1636,18 @@ window.addEventListener('popstate', (e) => {
 
 // ---------- Mises à jour ----------
 let route = '';
-const IN_PLUS = ['adhkar', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'];
+const IN_PLUS = ['adhkar', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'], IN_PROFILE = ['profil', 'confidentialite', 'signaler'];
+const navOf = (r) => (r === 'recitateur' ? 'recitateurs' : IN_PLUS.includes(r) ? 'plus' : IN_PROFILE.includes(r) ? 'profil' : r);
 function render() {
   applyTheme();
   document.documentElement.lang = prefs.ui;
   document.title = T`Nūn — Récitations du Coran`;
   $('#player').setAttribute('aria-label', T`Lecteur`);
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'].includes(p) ? p : '';
-  $('#view').innerHTML = route === 'doua' ? douaView(a) : route === 'noms' ? '<section class="ds nom"></section>' : route === 'qibla' ? '<section class="ds qib"></section>' : route === 'apprendre' ? learnView(a) : route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
-  const navRoute = route === 'recitateur' ? 'recitateurs' : IN_PLUS.includes(route) ? 'plus' : route;
+  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre', 'confidentialite', ...(MAIL ? ['signaler'] : [])].includes(p) ? p : '';
+  $('#view').innerHTML = route === 'confidentialite' ? privacyView() : route === 'signaler' ? reportView() : route === 'doua' ? douaView(a) : route === 'noms' ? '<section class="ds nom"></section>' : route === 'qibla' ? '<section class="ds qib"></section>' : route === 'apprendre' ? learnView(a) : route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
+  const navRoute = navOf(route);
+  if (!IN_PROFILE.includes(route)) { rp.h = location.hash; rp.t = route === 'lire' && +a ? NAMES_LATIN[a - 1] + (b ? ' ' + a + ':' + b : '') : $('#view h1')?.innerText.split('\n')[0] || $('.ds')?.getAttribute('aria-label') || T`Accueil`; }
   $('#view').classList.toggle('tinted', route === 'recitateur');
   document.documentElement.classList.toggle('focus', !!$('.ds, .hread'));
   $('#view').classList.toggle('pview', route === 'profil'); // Profil : réglages en listes groupées
@@ -1605,7 +1676,7 @@ function fillVerseOfDay() {
 }
 
 function sync() {
-  renderDock(route === 'recitateur' ? 'recitateurs' : IN_PLUS.includes(route) ? 'plus' : route);
+  renderDock(navOf(route));
   renderPlayer();
   $$('.srow.on').forEach((b) => b.classList.remove('on'));
   if (st.r) $(`.srow[data-r="${st.r}"][data-s="${st.s}"]`)?.classList.add('on');
@@ -1811,6 +1882,12 @@ document.addEventListener('click', async (e) => {
     case 'word-play': if (d.src) playWord(d.src, +d.n); break;
     case 'sheet': renderSheet(); break;
     case 'close-sheet': closeSheet(); break;
+    case 'backup': saveBackup(); break;
+    case 'backup-pick': pickBackup(); break;
+    case 'restore': restoreBackup(); break;
+    case 'rp': rp.k = +d.v; $$('[data-act="rp"]').forEach((b, k) => b.setAttribute('aria-checked', k === rp.k)); break;
+    case 'rp-page': rp.t = ''; $('#rpw').remove(); break;
+    case 'rp-send': sendReport(); break;
   }
 });
 
