@@ -9,7 +9,7 @@ import { LECONS } from './lecons.js';
 import { KEEP, readBackup } from './backup.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 47; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 48; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------
@@ -846,13 +846,13 @@ function tvHome() {
       <div class="vday-act"><button class="btn-grad" data-act="playv" data-s="${vd.s}" data-i="${vd.i}">${I.play}${T`Écouter`}</button></div></section>`;
 }
 // La scène suit le bouton choisi à la télécommande (ou touché).
+let tvTimer = 0;
 function tvPick(b) {
   const { r, s } = b.dataset;
   if ((r || tvs.r) === tvs.r && (+s || tvs.s) === tvs.s) return;
   if (r) tvs.r = r; if (s) tvs.s = +s;
-  const box = $('#tvstage');
-  box.innerHTML = tvStage();
-  box.style.setProperty('--tone', RBY[tvs.r].tone);
+  clearTimeout(tvTimer); // la scène coûte cher à dessiner sur une TV : elle attend que la télécommande s'arrête
+  tvTimer = setTimeout(() => { const box = $('#tvstage'); if (!box) return; keepFocus(box, tvStage()); box.style.setProperty('--tone', RBY[tvs.r].tone); }, 160);
   $$('.rang button').forEach((x) => x.classList.toggle('on', x.dataset.r ? x.dataset.r === tvs.r : +x.dataset.s === tvs.s));
 }
 document.addEventListener('focusin', (e) => { const b = e.target.closest('.rang button'); if (b) tvPick(b); });
@@ -2085,6 +2085,7 @@ function moveFocus(dir) {
   if (!best) return;
   const row = best.closest('.rang'), on = row && !row.contains(document.activeElement) && $('.on', row);
   if (on) best = on; // en entrant dans un rang, on retrouve son choix au lieu d'en changer
+  if (best.type === 'search') best.readOnly = true; // passer dessus n'ouvre pas le clavier de la TV, OK l'ouvre
   best.focus({ preventScroll: true });
   if (best.closest('.rang, .scene-tv')) { $('#view').scrollTop = 0; best.scrollIntoView({ block: 'nearest', inline: 'center' }); } // la scène reste entière
   else best.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -2102,7 +2103,10 @@ document.addEventListener('keydown', (e) => {
     if ($('#layer .sheet')) closeSheet(); else if (st.open) closePlayer(); else if (location.hash && location.hash !== '#/') history.back();
     return;
   }
-  if (k.startsWith('Arrow') && !typing) {
+  if (k === 'Enter' && e.target.type === 'search' && e.target.readOnly) { e.preventDefault(); const q = e.target; q.readOnly = false; q.blur(); q.focus(); return; }
+  // Haut et bas sortent toujours d'un champ ; gauche et droite y restent tant qu'il y a du texte à parcourir.
+  const leave = e.target.matches?.('input') && (k === 'ArrowUp' || k === 'ArrowDown' || (e.target.type === 'search' && (e.target.readOnly || !e.target.value)));
+  if (k.startsWith('Arrow') && (!typing || leave)) {
     e.preventDefault();
     if (st.open && $('#player').classList.contains('calm')) return; // la touche réaffiche seulement les commandes
     moveFocus(k);

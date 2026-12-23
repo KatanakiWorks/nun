@@ -689,3 +689,7 @@ html.tv .tvb .bar { left: 56px; right: 56px; top: 6px; bottom: auto; height: 1px
 html.tv .tvb .ctrls { display: flex; align-items: center; gap: 30px; } html.tv .tvb .ctrls button { width: 42px; height: 42px; } html.tv .tvb .ctrls .pp { width: 56px; height: 56px; background: radial-gradient(circle at 36% 28%, #fff, var(--accent) 46%, var(--on-grad) 130%); box-shadow: 0 0 34px var(--btn-glow); }
 .tvb .ext { justify-self: end; display: flex; align-items: center; gap: 16px; color: var(--muted); } .tvb .ext > small { margin-right: 10px; font-size: 14px; font-variant-numeric: tabular-nums; } .tvb .ext button, .tvb .ext a { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; } .tvb .ext svg { width: 21px; height: 21px; } .tvb [aria-pressed="true"] { color: var(--accent); }
 html.tv .read-top { box-shadow: 0 -40px 0 var(--bg), 0 -80px 0 var(--bg); background: var(--bg); } html.tv .pview > .top { display: none; }
+/* TV : la recherche en haut à droite, hors du chemin de la télécommande */
+html.tv .view > .two + .field, html.tv .view > .hsearch { position: absolute; right: 56px; top: 104px; width: 400px; margin: 0 !important; }
+html.tv .rlist-head > span { display: none; } html.tv .rlist-head + .field { width: 400px; margin: -48px 0 14px auto; }
+html.tv #qvoices { margin-top: 26px; }
