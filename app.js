@@ -9,7 +9,7 @@ import { LECONS } from './lecons.js';
 import { KEEP, readBackup } from './backup.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 49; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 50; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------
@@ -569,7 +569,28 @@ function nextSurah() {
 }
 function toggle() {
   if (!st.r) { const l = last || { r: voice(), s: 1, i: 0 }; return play(l.r, l.s, l.i); }
-  if (A().paused) A().play().catch(() => {}); else A().pause();
+  if (A().paused) A().play().catch(() => {}); else pauseUser();
+}
+
+// ---------- Continuer écran verrouillé ou app quittée ----------
+// iPhone : « lecture » et non « bruitage », sinon le système coupe le son au verrouillage.
+if (navigator.audioSession) navigator.audioSession.type = 'playback';
+let userPause = 0, sysPause = 0, hiddenAt = 0;
+function pauseUser() { userPause = Date.now(); A().pause(); }
+// Si le système coupe le son juste au moment où l'on quitte l'app, on relance. Plus tard, c'est un appel ou une autre app : on n'insiste pas.
+function relance() {
+  const now = Date.now();
+  if (st.r && A().paused && !A().ended && document.hidden && now - hiddenAt < 3000 && now - sysPause < 3000 && userPause < sysPause - 50) A().play().catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); relance(); } });
+// Android ne garde en vie que les sons de plus de 5 secondes : verset par verset, un silence en boucle tient l'app éveillée.
+const silence = /Android/.test(navigator.userAgent) ? new Audio() : null;
+if (silence) {
+  const n = 80000, v = new DataView(new ArrayBuffer(44 + n)), txt = (o, s) => [...s].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+  txt(0, 'RIFF'); v.setUint32(4, 36 + n, true); txt(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); // PCM, mono
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); txt(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(v.buffer).fill(128, 44); // 128 : le zéro du son sur 8 bits
+  silence.src = URL.createObjectURL(new Blob([v], { type: 'audio/wav' })); silence.loop = true;
 }
 
 let lastT = 0;
@@ -582,8 +603,13 @@ players.forEach((p) => {
     if (st.repLeft > 1) { st.repLeft--; p.currentTime = 0; p.play().catch(() => {}); return; }
     goAyah(st.i + 1);
   });
-  p.addEventListener('play', () => { if (p === A()) { sync(); startKaraoke(); } });
-  p.addEventListener('pause', () => { if (p === A()) sync(); });
+  p.addEventListener('play', () => { if (p !== A()) return; if (silence && !st.cont) silence.play().catch(() => {}); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; sync(); startKaraoke(); });
+  p.addEventListener('pause', () => {
+    if (p !== A()) return;
+    sysPause = Date.now(); sync();
+    setTimeout(relance, 100);
+    setTimeout(() => { if (!A().paused) return; silence?.pause(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; }, 1500); // entre deux versets, le son ne s'arrête qu'un instant
+  });
   p.addEventListener('timeupdate', () => {
     if (p !== A()) return;
     const t = p.currentTime;
@@ -614,8 +640,8 @@ function updateMedia() {
 }
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler('play', () => toggle());
-  ms.setActionHandler('pause', () => A().pause());
+  ms.setActionHandler('play', () => { if (A().paused) toggle(); });
+  ms.setActionHandler('pause', pauseUser);
   ms.setActionHandler('previoustrack', () => skipSurah(-1));
   ms.setActionHandler('nexttrack', () => skipSurah(1));
 }
