@@ -10,7 +10,7 @@ import { KEEP, readBackup } from './backup.js';
 import { barres, serie, somme, duree } from './stats.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 51; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 53; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------
@@ -1551,18 +1551,20 @@ function statsView() {
   const date = (d, o) => d.toLocaleDateString(prefs.ui, o), nom = (d) => date(d, an ? { month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' });
   const avant = an ? 0 : somme(barres(stats.days, sv.p, new Date(Date.now() - l.length * 864e5))), ecart = tout - avant;
   const nb = (v, t) => `<div><b>${v}</b><small>${t}</small></div>`;
-  const tri = (o, ok) => Object.entries(o).filter(([k, v]) => v >= 30 && ok(k)).sort((a, b) => b[1] - a[1]).slice(0, 3), max3 = (e) => e[0][1];
-  const rang = (href, t, v, m) => `<a class="ligne" href="${href}"><span><b>${t}</b></span><em>${duree(v)}</em><i style="width:${(v / m * 100).toFixed(1)}%"></i></a>`;
-  const voix = tri(stats.r, (k) => RBY[k]), sours = tri(stats.s, (k) => NAMES_LATIN[k - 1]);
+  const tri = (o, ok) => Object.entries(o).filter(([k, v]) => v >= 30 && ok(k)).sort((a, b) => b[1] - a[1]).slice(0, 3), max3 = (e) => e[0][1] || 1;
+  // Tant qu'il y a moins de trois voix ou sourates comptées, les dernières écoutées complètent la liste, sans durée.
+  const avec = (t, cles, ok) => [...t, ...[...new Set(cles.map(String))].filter((k) => ok(k) && !t.some(([x]) => x === k)).map((k) => [k, 0])].slice(0, 3), ecoutes = [last, ...recent].filter(Boolean);
+  const rang = (href, t, v, m) => `<a class="ligne" href="${href}"><span><b>${t}</b></span><em>${v ? duree(v) : ''}</em><i style="width:${(v / m * 100).toFixed(1)}%"></i></a>`;
+  const vOk = (k) => RBY[k], sOk = (k) => NAMES_LATIN[k - 1], voix = avec(tri(stats.r, vOk), ecoutes.map((e) => e.r), vOk), sours = avec(tri(stats.s, sOk), ecoutes.map((e) => e.s), sOk);
   return `<div class="duo-s"><div class="top">${backBtn()}<span>${T`Statistiques`}</span><span></span></div><h1 class="sr">${T`Statistiques`}</h1>
     <section><div class="seg" role="radiogroup" aria-label="${T`Période`}">${PERIODES.map(([p, t]) => `<button role="radio" data-act="sv-p" data-v="${p}" aria-checked="${sv.p === p}">${T(t)}</button>`).join('')}</div>
       <p class="sgrand" aria-live="polite"><b>${duree(x ? x.v : tout)}</b><small>${x ? nom(x.d) : tout ? T`soit ${duree(tout / Math.min(an ? 365 : l.length, Math.max(1, depuis)))} par jour en moyenne` : T`Écoute une sourate, ton temps s'affichera ici.`}</small>
         <small class="ecart">${!x && avant >= 60 && Math.abs(ecart) >= 60 ? (ecart > 0 ? T`${duree(ecart)} de plus que la période d'avant` : T`${duree(-ecart)} de moins que la période d'avant`) : ''}</small></p>
       <div class="sbars ${sv.p}${x ? ' pris' : ''}${sv.neuf ? ' neuf' : ''}">${l.map((b, k) => `<button data-act="sv-k" data-v="${k}" aria-pressed="${k === sv.k}" aria-label="${nom(b.d)}, ${duree(b.v)}"><i style="--k:${k / l.length};height:calc((100% - 30px) * ${b.v ? Math.max(.03, b.v / max).toFixed(3) : 0})"></i><span>${an ? date(b.d, { month: 'narrow' }) : sv.p === 'sem' ? date(b.d, { weekday: 'narrow' }) : (l.length - 1 - k) % 7 ? '' : b.d.getDate()}</span></button>`).join('')}</div>
       <div class="quatre">${nb(cours, cours > 1 ? T`jours d'affilée` : T`jour d'affilée`)}${nb(record, T`meilleure série, en jours`)}${nb(stats.verses.toLocaleString(prefs.ui), T`versets écoutés`)}${nb(duree(Object.values(stats.days).reduce((a, v) => a + v, 0)), T`depuis le début`)}</div></section>
-    <section>${voix.length ? `<a class="svoix" href="#/recitateur/${voix[0][0]}"><div class="visage" aria-hidden="true">${portrait(RBY[voix[0][0]])}</div><span><small>${T`Ta voix`}</small><b>${esc(RBY[voix[0][0]].short)}</b><em>${duree(voix[0][1])}</em></span></a>
+    <section>${voix.length ? `<a class="svoix" href="#/recitateur/${voix[0][0]}"><div class="visage" aria-hidden="true">${portrait(RBY[voix[0][0]])}</div><span><small>${voix[0][1] ? T`Ta voix` : T`Ta dernière voix`}</small><b>${esc(RBY[voix[0][0]].short)}</b><em>${voix[0][1] ? duree(voix[0][1]) : ''}</em></span></a>
       <div class="lignes top3">${voix.slice(1).map(([k, v]) => rang('#/recitateur/' + k, esc(RBY[k].name), v, max3(voix))).join('')}</div>` : ''}
-      ${sours.length ? `<h2 class="lbl">${T`Tes sourates`}</h2><div class="lignes top3">${sours.map(([k, v]) => rang('#/lire/' + k, NAMES_LATIN[k - 1], v, max3(sours))).join('')}</div>` : ''}
+      ${sours.length ? `<h2 class="lbl">${sours[0][1] ? T`Tes sourates` : T`Écoutées récemment`}</h2><div class="lignes top3">${sours.map(([k, v]) => rang('#/lire/' + k, NAMES_LATIN[k - 1], v, max3(sours))).join('')}</div>` : ''}
       <p class="lead sm">${T`Ces chiffres restent sur ton appareil.`}</p></section></div>`;
 }
 function marksView() {

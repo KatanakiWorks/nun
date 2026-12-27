@@ -253,7 +253,7 @@ export const EN = {
   'depuis le début': 'since the beginning',
   "{} de plus que la période d'avant": '{} more than the period before',
   "{} de moins que la période d'avant": '{} less than the period before',
-  'Ta voix': 'Your voice',
+  'Ta voix': 'Your voice', 'Ta dernière voix': 'Your latest voice',
   'Tes sourates': 'Your surahs',
   'Ces chiffres restent sur ton appareil.': 'These figures stay on your device.',
   // Profil
