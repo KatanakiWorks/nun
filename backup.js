@@ -5,6 +5,7 @@ const int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
 const word = (x) => typeof x === 'string' && /^[\w.-]{0,40}$/.test(x);
 const list = (x, ok) => (Array.isArray(x) ? x.filter(ok) : []);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+const temps = (x, ok) => Object.fromEntries(Object.entries(obj(x)).filter(([k, v]) => ok(k) && Number.isFinite(v) && v >= 0));
 
 // k : { verses, reciters (Set), books (Set), lessons (Set), defaults }
 const RULES = {
@@ -25,7 +26,8 @@ const RULES = {
   'nun.hlast': (x, k) => (k.books.has(obj(x).c) && int(x.n, 1, 9999) && /^\d{0,3}$/.test(String(x.sec)) ? { c: x.c, sec: x.sec, n: x.n } : null),
   'nun.last': (x, k) => (k.reciters.has(obj(x).r) && int(x.s, 1, 114) && int(x.i, 0, k.verses[x.s - 1] - 1) ? { r: x.r, s: x.s, i: x.i } : null),
   'nun.recent': (x, k) => list(x, (e) => e && k.reciters.has(e.r) && int(e.s, 1, 114)).slice(0, 12).map(({ r, s }) => ({ r, s })),
-  'nun.stats': (x) => ({ days: Object.fromEntries(Object.entries(obj(obj(x).days)).filter(([d, v]) => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(v) && v >= 0)), verses: int(obj(x).verses, 0, 1e9) ? x.verses : 0 }),
+  'nun.stats': (x, k) => ({ days: Object.fromEntries(Object.entries(obj(obj(x).days)).filter(([d, v]) => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(v) && v >= 0)), verses: int(obj(x).verses, 0, 1e9) ? x.verses : 0,
+    r: temps(obj(x).r, (r) => k.reciters.has(r)), s: temps(obj(x).s, (s) => int(+s, 1, 114)) }),
 };
 export const KEEP = Object.keys(RULES);
 

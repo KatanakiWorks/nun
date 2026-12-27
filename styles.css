@@ -18,6 +18,7 @@ html.avec-lecture { --bas: calc(var(--tabs) + 58px); }
 
 * { box-sizing: border-box; }
 html { background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--track) transparent; } html, body { margin: 0; color: var(--ink); font-family: 'Bricolage Grotesque', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+html { overflow-x: clip; }
 body { min-height: 100dvh; overflow-x: clip; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; letter-spacing: inherit; }
 a { color: inherit; text-decoration: none; }
@@ -183,6 +184,15 @@ button.two { cursor: pointer; } .cherche .tete { margin-top: 4px; }
 /* ---------- Profil ---------- */
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 16px; margin-top: 22px; } .stats > :first-child { grid-column: 1 / -1; } .stats b { display: block; font-size: 42px; letter-spacing: -.045em; line-height: 1.1; } .stats .tres { font-size: 150px; line-height: .95; } .stats small { font-size: 15px; color: var(--muted); }
 .khatm { margin-top: 40px; } .khatm p { display: flex; justify-content: space-between; margin: 0; font-size: 28px; letter-spacing: -.03em; } .khatm small { font-size: 14px; color: var(--dim); } .kbars { display: flex; align-items: flex-end; gap: 1.5px; height: 116px; margin: 16px 0 12px; } .kbars i { flex: 1; background: var(--faint); } .kbars .on { background: var(--ink); }
+.sgrand { margin: 34px 0 0; } .sgrand b { display: block; font-size: 84px; letter-spacing: -.05em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; } .sgrand small { display: block; margin-top: 10px; font-size: 15px; color: var(--muted); }
+.sgrand .ecart { min-height: 20px; margin-top: 4px; color: var(--accent); }
+.sbars { display: flex; height: 200px; margin-top: 18px; } .sbars button { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 10px; } .sbars i { display: block; flex: none; width: 10px; min-height: 2px; border-radius: 5px 5px 0 0; background: var(--track); transform-origin: bottom; } .sbars.mois i { width: 5px; } .sbars span { height: 20px; font-size: 13px; line-height: 20px; color: var(--dim); text-align: center; white-space: nowrap; }
+.sbars:not(.pris) button:last-child i, .sbars [aria-pressed="true"] i { background: linear-gradient(var(--ink), var(--accent)); } .sbars:not(.pris) button:last-child span, .sbars [aria-pressed="true"] span { color: var(--ink); }
+.neuf i { animation: pousse .6s cubic-bezier(.2,.8,.2,1) calc(var(--k) * .25s) backwards; } @keyframes pousse { from { transform: scaleY(0); } }
+.quatre { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 16px; margin-top: 34px; } .quatre b { display: block; font-size: 38px; letter-spacing: -.04em; line-height: 1.1; white-space: nowrap; } .quatre small { font-size: 14px; color: var(--muted); }
+.svoix { position: relative; display: flex; align-items: flex-end; height: 380px; margin: 30px calc(-1 * var(--m)) 0; padding: 0 var(--m) 18px; overflow: hidden; --pw: 270px; --px: 62%; --py: 50%; --cl: 40%; --cw: 300px; --ch: 110px; } .svoix .visage { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 48%, transparent 82%); mask-image: linear-gradient(transparent, #000 22%, #000 48%, transparent 82%); }
+.svoix > span { position: relative; flex: 1; display: grid; grid-template-columns: 1fr auto; align-items: baseline; } .svoix small { grid-column: 1 / -1; font-size: 15px; color: var(--muted); } .svoix b { font-size: 46px; letter-spacing: -.045em; line-height: 1.15; } .svoix em { font-size: 17px; color: var(--muted); }
+.top3 { margin-top: 0; } .top3 .ligne { position: relative; } .top3 i { position: absolute; left: 0; bottom: -1px; height: 1px; background: var(--ink); }
 .conf { max-width: 700px; } .conf .btn-grad { width: 100%; } .rm { min-height: 44px; color: var(--accent); } #rpm { display: block; width: 100%; height: 150px; padding: 16px 0; border: 0; border-bottom: 1px solid var(--track); background: none; font-size: 17px; line-height: 1.5; resize: vertical; } #rpm:focus { outline: none; border-color: var(--ink); }
 
 /* ---------- Lecteur : le verset au centre, la lumière passe sur les lettres ---------- */
@@ -245,6 +255,7 @@ html:has(#player:not([hidden])), html:has(.ds) { overflow: hidden; }
   .nomar { --ch: min(190px, calc(var(--vh) * 16)); }
   .duo-j { display: grid; grid-template-columns: 1fr 1fr; column-gap: 7%; } .duo-j > .top { grid-column: 1 / -1; } .ciel { margin: 40px 0 0; } .arc { width: 100%; max-width: 560px; } .pr { margin-top: 0; }
   .duo-k { display: grid; grid-template-columns: 5fr 7fr; column-gap: 7%; } .duo-k > .top { grid-column: 1 / -1; } .duo-k > .khatm { margin-top: 40px; } .duo-k .kbars { height: 190px; } .duo-k > .lignes { grid-column: 2; } .duo-k > .stats { grid-row: 2 / 4; align-content: start; }
+  .duo-s { display: grid; grid-template-columns: 7fr 5fr; column-gap: 7%; } .duo-s > .top { grid-column: 1 / -1; } .duo-s .sgrand b { font-size: 120px; } .duo-s .sbars { height: 260px; } .sbars i { width: 14px; } .sbars.mois i { width: 7px; } .svoix { margin: 0; padding: 0 0 14px; } .duo-s > section { min-width: 0; }
   .cherche, .view > .lignes, .view > .list, .view > .lead, .view > .two, .view > .hbooks { max-width: 900px; }
   .dock { height: var(--bas); } html.plein.avec-lecture .dock { background: none; }
   .mini.tvb { height: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; } .tvb .now { justify-self: start; text-align: left; max-width: 100%; } .tvb .now b { font-size: 17px; } .tvb .now small { margin-left: 14px; font-size: 16px; color: var(--muted); } .tvb .ctrls, .tvb .ext { display: flex; align-items: center; gap: 12px; } .tvb .ctrls button, .tvb .ext button, .tvb .ext a { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; } .tvb .ctrls svg { width: 22px; height: 22px; } .tvb .ctrls .pp { width: 52px; height: 52px; margin: 0 6px; border-radius: 50%; background: var(--btn); color: var(--on-btn); } .tvb .ext { grid-column: 3; justify-self: end; color: var(--muted); gap: 4px; } .tvb .ext svg { width: 21px; height: 21px; } .tvb .ext > small { margin-right: 16px; font-size: 16px; font-variant-numeric: tabular-nums; }

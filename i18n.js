@@ -241,6 +241,21 @@ export const EN = {
   'Position dans la sourate': 'Position in the surah',
   'Vitesse de lecture {} fois': 'Playback speed {} times',
 
+  // Statistiques
+  'Statistiques': 'Statistics',
+  'Période': 'Period',
+  '7 jours': '7 days',
+  '30 jours': '30 days',
+  '12 mois': '12 months',
+  'soit {} par jour en moyenne': '{} a day on average',
+  "Écoute une sourate, ton temps s'affichera ici.": 'Listen to a surah and your time will appear here.',
+  'meilleure série, en jours': 'best streak, in days',
+  'depuis le début': 'since the beginning',
+  "{} de plus que la période d'avant": '{} more than the period before',
+  "{} de moins que la période d'avant": '{} less than the period before',
+  'Ta voix': 'Your voice',
+  'Tes sourates': 'Your surahs',
+  'Ces chiffres restent sur ton appareil.': 'These figures stay on your device.',
   // Profil
   'et préférences': 'and settings',
   'Sans compte': 'No account',

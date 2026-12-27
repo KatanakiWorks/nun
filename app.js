@@ -7,9 +7,10 @@ import { DOUA } from './doua.js';
 import { NOMS, NVERS } from './noms.js';
 import { LECONS } from './lecons.js';
 import { KEEP, readBackup } from './backup.js';
+import { barres, serie, somme, duree } from './stats.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 50; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 51; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------
@@ -56,7 +57,7 @@ let last = ls.get('nun.last', null);
 if (last && (!RBY[last.r] || !VERSES[last.s - 1])) last = null;
 const downloaded = new Set(ls.get('nun.dl', []));
 const marks = new Set(ls.get('nun.marks', [])); // « sourate:verset »
-const stats = ls.get('nun.stats', { days: {}, verses: 0 });
+const stats = { days: {}, verses: 0, r: {}, s: {}, ...ls.get('nun.stats', {}) }; // r, s : secondes par récitateur et par sourate
 const khatm = new Set(ls.get('nun.khatm', [])); // sourates terminées (lues ou écoutées jusqu'au bout)
 let prayer = ls.get('nun.prayer', null); // { lat, lon, date, t: { Fajr, Dhuhr, ... } }
 
@@ -614,7 +615,7 @@ players.forEach((p) => {
     if (p !== A()) return;
     const t = p.currentTime;
     if (st.cont) contTick(t);
-    if (!p.paused && t > lastT && t - lastT < 2) { stats.days[today()] = (stats.days[today()] || 0) + (t - lastT); }
+    if (!p.paused && t > lastT && t - lastT < 2) { const plus = (o, k) => { o[k] = (o[k] || 0) + t - lastT; }; plus(stats.days, today()); plus(stats.r, st.r); plus(stats.s, st.s); }
     lastT = t;
     progress();
   });
@@ -1502,7 +1503,7 @@ function restoreBackup() {
   if (!backup) return;
   players.forEach((p) => p.pause()); // la lecture réécrirait la position restaurée
   KEEP.forEach((k) => (backup.data[k] == null ? localStorage.removeItem(k) : ls.set(k, backup.data[k])));
-  Object.assign(stats, { days: {}, verses: 0 }, backup.data['nun.stats']); // réenregistré à la fermeture de la page
+  Object.assign(stats, { days: {}, verses: 0, r: {}, s: {} }, backup.data['nun.stats']); // réenregistré à la fermeture de la page
   location.reload();
 }
 // ---------- Confidentialité et signalement ----------
@@ -1530,9 +1531,7 @@ function sendReport() {
   location.href = `mailto:${MAIL}?subject=${encodeURIComponent('Nūn : ' + T(REPORT[rp.k]))}&body=${encodeURIComponent(body)}`;
 }
 function profileView() {
-  const week = Object.entries(stats.days).filter(([d]) => (Date.now() - new Date(d)) / 86400000 < 7).reduce((a, [, s]) => a + s, 0);
-  let streak = 0;
-  for (let d = new Date(); stats.days[d.toISOString().slice(0, 10)] > 30; d.setDate(d.getDate() - 1)) streak++;
+  const week = somme(barres(stats.days, 'sem')), streak = serie(stats.days).cours;
   const nx = VERSES.findIndex((_, k) => !khatm.has(k + 1)) + 1;
   return `<div class="duo-k"><div class="top"><span class="muted">${T`Profil`}</span><button class="icon-btn" data-act="share-app" aria-label="${T`Partager l'app`}">${I.share}</button></div><h1 class="sr">${T`Profil`}</h1>
     <div class="stats"><div><b class="tres">${Math.round(week / 60)}</b><small>${T`minutes d'écoute cette semaine`}</small></div>
@@ -1540,8 +1539,31 @@ function profileView() {
     <div class="khatm"><p><b>${T`Ma khatma`}</b><b>${khatmPct()} %</b></p>
       <div class="kbars" role="img" aria-label="${T`${khatm.size} sur 114 sourates`}">${VERSES.map((v, k) => `<i class="${khatm.has(k + 1) ? 'on' : ''}" style="height:${(12 + Math.sqrt(v) * 5.2).toFixed(0)}%"></i>`).join('')}</div>
       <small>${T`Un trait par sourate, plus haut quand elle est longue`}</small></div>
-    <div class="lignes">${nx ? ligne('#/lire/' + nx, T`À lire ensuite`, '', `<em>${NAMES_LATIN[nx - 1]}</em>`) : ''}
+    <div class="lignes">${ligne('#/statistiques', T`Statistiques`)}${nx ? ligne('#/lire/' + nx, T`À lire ensuite`, '', `<em>${NAMES_LATIN[nx - 1]}</em>`) : ''}
       ${khatm.size ? ligneBtn('khatm-reset', T`Recommencer une khatma`) : ''}${ligne('#/marque-pages', T`Marque-pages`, '', `<em>${marks.size}</em>`)}${ligne('#/reglages', T`Réglages`)}</div></div>`;
+}
+// Statistiques : un grand chiffre, ses barres ; toucher une barre montre ce jour (ou ce mois).
+const sv = { p: 'sem', k: -1, neuf: true }; // neuf : les barres montent, sauf quand on en touche une
+const PERIODES = [['sem', '7 jours'], ['mois', '30 jours'], ['an', '12 mois']];
+function statsView() {
+  const l = barres(stats.days, sv.p), an = sv.p === 'an', max = Math.max(...l.map((x) => x.v), 1), x = l[sv.k], tout = somme(l), { cours, record } = serie(stats.days);
+  const depuis = Math.round((Date.now() - new Date((Object.keys(stats.days).sort()[0] || today()) + 'T12:00')) / 864e5) + 1; // la moyenne ne compte pas les jours d'avant Nūn
+  const date = (d, o) => d.toLocaleDateString(prefs.ui, o), nom = (d) => date(d, an ? { month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' });
+  const avant = an ? 0 : somme(barres(stats.days, sv.p, new Date(Date.now() - l.length * 864e5))), ecart = tout - avant;
+  const nb = (v, t) => `<div><b>${v}</b><small>${t}</small></div>`;
+  const tri = (o, ok) => Object.entries(o).filter(([k, v]) => v >= 30 && ok(k)).sort((a, b) => b[1] - a[1]).slice(0, 3), max3 = (e) => e[0][1];
+  const rang = (href, t, v, m) => `<a class="ligne" href="${href}"><span><b>${t}</b></span><em>${duree(v)}</em><i style="width:${(v / m * 100).toFixed(1)}%"></i></a>`;
+  const voix = tri(stats.r, (k) => RBY[k]), sours = tri(stats.s, (k) => NAMES_LATIN[k - 1]);
+  return `<div class="duo-s"><div class="top">${backBtn()}<span>${T`Statistiques`}</span><span></span></div><h1 class="sr">${T`Statistiques`}</h1>
+    <section><div class="seg" role="radiogroup" aria-label="${T`Période`}">${PERIODES.map(([p, t]) => `<button role="radio" data-act="sv-p" data-v="${p}" aria-checked="${sv.p === p}">${T(t)}</button>`).join('')}</div>
+      <p class="sgrand" aria-live="polite"><b>${duree(x ? x.v : tout)}</b><small>${x ? nom(x.d) : tout ? T`soit ${duree(tout / Math.min(an ? 365 : l.length, Math.max(1, depuis)))} par jour en moyenne` : T`Écoute une sourate, ton temps s'affichera ici.`}</small>
+        <small class="ecart">${!x && avant >= 60 && Math.abs(ecart) >= 60 ? (ecart > 0 ? T`${duree(ecart)} de plus que la période d'avant` : T`${duree(-ecart)} de moins que la période d'avant`) : ''}</small></p>
+      <div class="sbars ${sv.p}${x ? ' pris' : ''}${sv.neuf ? ' neuf' : ''}">${l.map((b, k) => `<button data-act="sv-k" data-v="${k}" aria-pressed="${k === sv.k}" aria-label="${nom(b.d)}, ${duree(b.v)}"><i style="--k:${k / l.length};height:calc((100% - 30px) * ${b.v ? Math.max(.03, b.v / max).toFixed(3) : 0})"></i><span>${an ? date(b.d, { month: 'narrow' }) : sv.p === 'sem' ? date(b.d, { weekday: 'narrow' }) : (l.length - 1 - k) % 7 ? '' : b.d.getDate()}</span></button>`).join('')}</div>
+      <div class="quatre">${nb(cours, cours > 1 ? T`jours d'affilée` : T`jour d'affilée`)}${nb(record, T`meilleure série, en jours`)}${nb(stats.verses.toLocaleString(prefs.ui), T`versets écoutés`)}${nb(duree(Object.values(stats.days).reduce((a, v) => a + v, 0)), T`depuis le début`)}</div></section>
+    <section>${voix.length ? `<a class="svoix" href="#/recitateur/${voix[0][0]}"><div class="visage" aria-hidden="true">${portrait(RBY[voix[0][0]])}</div><span><small>${T`Ta voix`}</small><b>${esc(RBY[voix[0][0]].short)}</b><em>${duree(voix[0][1])}</em></span></a>
+      <div class="lignes top3">${voix.slice(1).map(([k, v]) => rang('#/recitateur/' + k, esc(RBY[k].name), v, max3(voix))).join('')}</div>` : ''}
+      ${sours.length ? `<h2 class="lbl">${T`Tes sourates`}</h2><div class="lignes top3">${sours.map(([k, v]) => rang('#/lire/' + k, NAMES_LATIN[k - 1], v, max3(sours))).join('')}</div>` : ''}
+      <p class="lead sm">${T`Ces chiffres restent sur ton appareil.`}</p></section></div>`;
 }
 function marksView() {
   const mk = [...marks].map((k) => k.split(':').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -1729,7 +1751,7 @@ window.addEventListener('popstate', (e) => {
 
 // ---------- Mises à jour ----------
 let route = '';
-const IN_PLUS = ['adhkar', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'], IN_PROFILE = ['profil', 'confidentialite', 'signaler', 'reglages', 'marque-pages'];
+const IN_PLUS = ['adhkar', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'], IN_PROFILE = ['profil', 'confidentialite', 'signaler', 'reglages', 'marque-pages', 'statistiques'];
 const navOf = (r) => (r === 'jour' ? '' : r === 'recitateur' ? 'recitateurs' : IN_PLUS.includes(r) ? 'plus' : IN_PROFILE.includes(r) ? 'profil' : r);
 function render() {
   applyTheme();
@@ -1737,8 +1759,8 @@ function render() {
   document.title = T`Nūn — Récitations du Coran`;
   $('#player').setAttribute('aria-label', T`Lecteur`);
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre', 'confidentialite', 'jour', 'reglages', 'marque-pages', ...(MAIL ? ['signaler'] : [])].includes(p) ? p : '';
-  $('#view').innerHTML = route === 'jour' ? jourView() : route === 'reglages' ? settingsView(a) : route === 'marque-pages' ? marksView() : route === 'confidentialite' ? privacyView() : route === 'signaler' ? reportView() : route === 'doua' ? douaView(a) : route === 'noms' ? '<section class="ds nom"></section>' : route === 'qibla' ? '<section class="ds qib"></section>' : route === 'apprendre' ? learnView(a) : route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
+  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre', 'confidentialite', 'jour', 'reglages', 'marque-pages', 'statistiques', ...(MAIL ? ['signaler'] : [])].includes(p) ? p : '';
+  $('#view').innerHTML = route === 'jour' ? jourView() : route === 'reglages' ? settingsView(a) : route === 'marque-pages' ? marksView() : route === 'statistiques' ? statsView() : route === 'confidentialite' ? privacyView() : route === 'signaler' ? reportView() : route === 'doua' ? douaView(a) : route === 'noms' ? '<section class="ds nom"></section>' : route === 'qibla' ? '<section class="ds qib"></section>' : route === 'apprendre' ? learnView(a) : route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
   const navRoute = navOf(route);
   if (!IN_PROFILE.includes(route)) { rp.h = location.hash; rp.t = route === 'lire' && +a ? NAMES_LATIN[a - 1] + (b ? ' ' + a + ':' + b : '') : $('#view h1')?.innerText.split('\n')[0] || $('.ds')?.getAttribute('aria-label') || T`Accueil`; }
   document.documentElement.classList.toggle('focus', !!$('.ds, .hread'));
@@ -1896,6 +1918,8 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'set': setPref(d.k, d.v === 'true' ? true : d.v === 'false' ? false : /^-?\d+$/.test(d.v) ? +d.v : d.v); $(`#layer [data-k="${d.k}"][data-v="${d.v}"]`)?.focus(); break;
+    case 'sv-p': sv.p = d.v; sv.k = -1; render(); $(`[data-act="sv-p"][data-v="${d.v}"]`)?.focus({ preventScroll: true }); break;
+    case 'sv-k': sv.k = sv.k === +d.v ? -1 : +d.v; sv.neuf = false; render(); sv.neuf = true; $(`[data-act="sv-k"][data-v="${d.v}"]`)?.focus({ preventScroll: true }); break;
     case 'cycle': { const l = CYCLES[d.k].map(([v]) => v); setPref(d.k, l[(l.indexOf(prefs[d.k]) + 1) % l.length]); $(`[data-act="cycle"][data-k="${d.k}"]`)?.focus(); break; }
     case 'flip':
       prefs[d.k] = !prefs[d.k];

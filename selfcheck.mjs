@@ -86,11 +86,17 @@ console.log('ok : doua, 99 noms, leçons et qibla');
 // Sauvegarde : l'aller-retour garde tout, un fichier abîmé ou piégé ne passe pas, et la version suit le cache.
 const { readBackup } = await import('./backup.js');
 const known = { verses: VERSES, reciters: new Set(['alafasy']), books: new Set(['nawawi']), lessons: new Set(['foi']), defaults: { theme: 'auto', size: 28, tr: true, tune: {}, method: 'auto', followed: [] } };
-const bon = { 'nun.prefs': { theme: 'jour', size: 30, tr: false, tune: { Fajr: -2 }, method: '12', followed: ['alafasy'] }, 'nun.favs': ['alafasy:18'], 'nun.marks': ['2:254'], 'nun.khatm': [1, 114], 'nun.juz': { y: 1448, l: [1, 30] }, 'nun.lecons': ['foi'], 'nun.hfav': [{ c: 'nawawi', n: 1, ar: 'a', tr: 'b' }], 'nun.nom': 5, 'nun.hlast': { c: 'nawawi', sec: '1', n: 2 }, 'nun.last': { r: 'alafasy', s: 1, i: 6 }, 'nun.recent': [{ r: 'alafasy', s: 2 }], 'nun.stats': { days: { '2026-12-23': 60.5 }, verses: 9 } };
+const bon = { 'nun.prefs': { theme: 'jour', size: 30, tr: false, tune: { Fajr: -2 }, method: '12', followed: ['alafasy'] }, 'nun.favs': ['alafasy:18'], 'nun.marks': ['2:254'], 'nun.khatm': [1, 114], 'nun.juz': { y: 1448, l: [1, 30] }, 'nun.lecons': ['foi'], 'nun.hfav': [{ c: 'nawawi', n: 1, ar: 'a', tr: 'b' }], 'nun.nom': 5, 'nun.hlast': { c: 'nawawi', sec: '1', n: 2 }, 'nun.last': { r: 'alafasy', s: 1, i: 6 }, 'nun.recent': [{ r: 'alafasy', s: 2 }], 'nun.stats': { days: { '2026-12-23': 60.5 }, verses: 9, r: { alafasy: 60.5 }, s: { 2: 60.5 } } };
 const lu = (data, app = 'nun') => readBackup(JSON.stringify({ app, date: '2026-12-23T10:00:00Z', data }), known);
 assert.deepEqual(lu(bon).data, bon);
-const mal = lu({ 'nun.prefs': { theme: '"><img>', size: 'x', tune: [1], inconnu: 1, constructor: 1 }, 'nun.favs': ['x:1', 'alafasy:115', 'alafasy:1:"'], 'nun.marks': ['1:7', '0:0', '<b>'], 'nun.khatm': [0, 115, '3'], 'nun.last': { r: 'x', s: 1, i: 0 }, 'nun.stats': { days: { x: 1 }, verses: -1 }, 'nun.recent': 'non', 'nun.prayer': { lat: 1 } }).data;
-assert.deepEqual(mal, { 'nun.prefs': {}, 'nun.favs': [], 'nun.marks': [], 'nun.khatm': [], 'nun.last': null, 'nun.stats': { days: {}, verses: 0 }, 'nun.recent': [] });
+const mal = lu({ 'nun.prefs': { theme: '"><img>', size: 'x', tune: [1], inconnu: 1, constructor: 1 }, 'nun.favs': ['x:1', 'alafasy:115', 'alafasy:1:"'], 'nun.marks': ['1:7', '0:0', '<b>'], 'nun.khatm': [0, 115, '3'], 'nun.last': { r: 'x', s: 1, i: 0 }, 'nun.stats': { days: { x: 1 }, verses: -1, r: { x: 1, alafasy: 'a' }, s: { 115: 1 } }, 'nun.recent': 'non', 'nun.prayer': { lat: 1 } }).data;
+assert.deepEqual(mal, { 'nun.prefs': {}, 'nun.favs': [], 'nun.marks': [], 'nun.khatm': [], 'nun.last': null, 'nun.stats': { days: {}, verses: 0, r: {}, s: {} }, 'nun.recent': [] });
+// Statistiques : périodes et séries, y compris au changement d'année et quand on n'a pas encore écouté aujourd'hui.
+const { barres, serie, somme, duree } = await import('./stats.js');
+const an = new Date(2027, 0, 2, 0, 30), jrs = { '2026-12-20': 90, '2026-12-21': 90, '2026-12-22': 90, '2026-12-31': 60, '2027-01-01': 120, '2026-02-01': 600, '2026-01-31': 999 };
+assert.deepEqual(serie(jrs, an), { cours: 2, record: 3 });
+assert.deepEqual([barres(jrs, 'sem', an).length, somme(barres(jrs, 'sem', an)), somme(barres(jrs, 'mois', an)), somme(barres(jrs, 'an', an))], [7, 180, 450, 1050]);
+assert.deepEqual([serie({}, an).record, duree(59 * 60), duree(3600 * 3 + 300)], [0, '59 min', '3 h 05']);
 for (const t of ['', '[]', 'null', '{"app":"nun"}', '{"app":"x","data":{}}']) assert.equal(readBackup(t, known), null);
 const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 assert.equal(src('./app.js').match(/const VERSION = (\d+)/)[1], src('./sw.js').match(/nun-shell-v(\d+)/)[1], 'VERSION (app.js) et sw.js doivent être identiques');
