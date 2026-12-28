@@ -25,6 +25,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.pathname.includes('/decouvrir/')) return; // page de présentation : ses vidéos n'ont pas à remplir le cache de l'app
   if (url.hostname === 'api.alquran.cloud') return e.respondWith(networkFirst(req, 'nun-text'));
   if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/gh/fawazahmed0/hadith-api@')) return e.respondWith(cacheFirst(req, 'nun-text')); // hadiths : ne changent pas
   if (url.hostname === 'api.quran.com') return e.respondWith(cacheFirst(req, 'nun-text')); // sens des mots : ne change pas
