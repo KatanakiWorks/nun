@@ -9,7 +9,7 @@ export const EN = {
   'Adresse copiée.': 'Address copied.',
   "Nūn n'a ni compte, ni publicité. Personne ne sait ce que tu écoutes.": 'Nūn has no account and no ads. No one knows what you listen to.',
   "Le nombre d'utilisateurs": 'How many people use Nūn',
-  "Au plus une fois par jour, Nūn signale à goatcounter.com qu'elle a été ouverte. Le compteur garde le jour, le pays, la langue et le type d'appareil. Jamais ton nom, ton adresse IP, ni ce que tu écoutes ou lis. Tu peux l'arrêter ici.": 'At most once a day, Nūn tells goatcounter.com that it was opened. The counter keeps the day, country, language and type of device. Never your name, your IP address, or what you listen to or read. You can turn it off here.',
+  "Au plus une fois par jour, Nūn signale à goatcounter.com qu'elle a été ouverte. Le compteur garde le jour, le pays et le type d'appareil. Jamais ton nom, ton adresse IP, ni ce que tu écoutes ou lis. Tu peux l'arrêter ici.": 'At most once a day, Nūn tells goatcounter.com that it was opened. The counter keeps the day, country and type of device. Never your name, your IP address, or what you listen to or read. You can turn it off here.',
   'Compter mes ouvertures': 'Count my visits',
   // Installer Nūn
   'Installer Nūn': 'Install Nūn',
@@ -546,5 +546,21 @@ export const EN = {
   "Favoris, khatma et réglages, dans un petit fichier": "Favorites, khatma and settings, in a small file",
   "(Wikimedia Commons, fond retiré, lumière unifiée) :": "(Wikimedia Commons, background removed, light unified):",
   "Voix": "Voices",
-  "Selon l'heure": "By time of day"
+  "Selon l'heure": "By time of day",
+  "1 chawwal": "1 Shawwal",
+  "{} ramadan": "{} Ramadan",
+  "{} et {}": "{} and {}",
+  "{} à {}": "{} to {}",
+  "Juz 29 et 30": "Juz 29 and 30",
+  "Écouter le juz {}": "Listen to juz {}",
+  "Écouter les juz 29 et 30": "Listen to juz 29 and 30",
+  "C'est l'heure": "It is time",
+  "La nuit<br>du Coran": "The night<br>of the Quran",
+  "{}e nuit": "Night {}",
+  "Elle est paix et salut jusqu'à l'apparition de l'aube.": "Peace it is until the emergence of dawn.",
+  "Aïd<br>moubarak": "Eid<br>mubarak",
+  "Qu'Allah accepte ton jeûne et tes prières.": "May Allah accept your fasting and your prayers.",
+  "Toutes les sourates": "All surahs",
+  "Je jeûne encore un jour": "I am fasting one more day",
+  "Mode Ramadan": "Ramadan mode"
 };

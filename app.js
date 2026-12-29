@@ -7,10 +7,11 @@ import { DOUA } from './doua.js';
 import { NOMS, NVERS } from './noms.js';
 import { LECONS } from './lecons.js';
 import { KEEP, readBackup } from './backup.js';
+import { lustre } from './lustre.js';
 import { barres, serie, somme, duree } from './stats.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 56; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 57; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ['hichamabdoulkarim', 'gmail.com'].join('@'); // reçoit les messages ; vide : « Contacter » et « Signaler une erreur » restent cachés
 const COMPTEUR = 'nun-coran'; // code du compteur GoatCounter (xxx dans xxx.goatcounter.com) ; vide : rien n'est compté ni envoyé
 
@@ -46,7 +47,7 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, aid: 'suivre', compte: true, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, trente: 0, lustre: true, aid: 'suivre', compte: true, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
@@ -116,19 +117,35 @@ function nextPrayer() {
   for (const [k, l] of PRAYERS) { const t = toMin(pt(k)); if (t > m) return { k, l, at: pt(k), left: t - m }; }
   return { k: 'Fajr', l: 'Fajr', at: pt('Fajr'), left: 1440 - m + toMin(pt('Fajr')), tomorrow: true };
 }
-// Ramadan : calendrier d'Umm al-Qura, décalable d'un jour dans Profil quand le croissant est annoncé autrement. Renvoie [jour, année] ou null.
-function ramadan() {
+// Calendrier d'Umm al-Qura, décalable d'un jour dans les réglages quand le croissant est annoncé autrement. plus : dans combien de jours.
+// prefs.trente : année où l'on jeûne un 30e jour alors que le calendrier n'en compte que 29.
+function hijriDe(plus = 0) {
   try {
     const f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { timeZone: prayer?.tz, day: 'numeric', month: 'numeric', year: 'numeric' });
     if (f.resolvedOptions().calendar !== 'islamic-umalqura') return null; // calendrier absent de ce navigateur
-    const p = Object.fromEntries(f.formatToParts(Date.now() + prefs.ramadan * 86400000).map((x) => [x.type, parseInt(x.value)]));
-    return p.month === 9 ? [p.day, p.year] : null;
+    const p = Object.fromEntries(f.formatToParts(Date.now() + (prefs.ramadan + plus) * 86400000).map((x) => [x.type, parseInt(x.value)]));
+    if (p.month === 10 && prefs.trente === p.year) return p.day === 1 ? { day: 30, month: 9, year: p.year } : { ...p, day: p.day - 1 };
+    return p;
   } catch { return null; }
+}
+// Jour de jeûne : [jour, année] ou null.
+function ramadan() { const p = hijriDe(); return p?.month === 9 ? [p.day, p.year] : null; }
+// La nuit précède son jour : après le Maghrib (21 h sans horaires), on est déjà au lendemain.
+const soir = () => nowMin() >= (prayer ? toMin(pt('Maghrib')) : 1260);
+// Le moment du Ramadan que l'app montre : k (jour, iftar, nuit, dix, aid), d le jour ou la nuit, n la durée du mois. null hors Ramadan.
+function moment() {
+  const s = soir(), p = prefs.lustre && hijriDe(s ? 1 : 0), m = nowMin(), hier = s && ramadan();
+  if (!p) return null;
+  if (hier && prayer && m - toMin(pt('Maghrib')) < 20) return { k: 'iftar', d: hier[0], n: 30 - (p.month === 10 && hier[0] === 29) };
+  if (p.month === 10 && p.day === 1) { const n = hijriDe(s ? 0 : -1)?.day || 30; return { k: 'aid', d: n, n, y: p.year }; }
+  if (p.month !== 9) return null;
+  const n = hijriDe(30 - p.day + (s ? 1 : 0))?.month === 9 ? 30 : 29;
+  return { k: s || m < (prayer ? toMin(pt('Fajr')) : 240) ? (p.day > 20 ? 'dix' : 'nuit') : 'jour', d: p.day, n };
 }
 // Ce que le ciel de l'accueil compte : la prochaine prière, ou l'iftar et la fin du suhoor pendant Ramadan.
 function nextSky() {
   const np = nextPrayer();
-  if (!np || !ramadan()) return np;
+  if (!np || hijriDe(soir() ? 1 : 0)?.month !== 9) return np;
   const m = nowMin(), f = toMin(pt('Fajr')), g = toMin(pt('Maghrib'));
   return m >= f && m < g ? { k: 'iftar', l: T`Iftar`, at: pt('Maghrib'), left: g - m } : { k: 'suhoor', l: T`Fin du suhoor`, at: pt('Fajr'), left: (f - m + 1440) % 1440 };
 }
@@ -143,11 +160,13 @@ function applyTheme() {
   const m = nowMin();
   // Auto : jour entre Fajr et Maghrib si les horaires sont connus, sinon de 6 h à 18 h.
   const day = prayer && prayer.date === today() ? m >= toMin(pt('Fajr')) && m < toMin(pt('Maghrib')) : m >= 360 && m < 1080;
-  const t = prefs.theme === 'auto' ? (day && !prefs.tv ? 'jour' : 'nuit') : prefs.theme;
+  const R = moment(), chez = route === '' && R; // l'accueil du Ramadan garde toujours la couleur de son moment
+  const t = R && (chez || prefs.theme === 'auto') ? (R.k === 'aid' && (chez || !prefs.tv) ? 'jour' : 'nuit') : prefs.theme === 'auto' ? (day && !prefs.tv ? 'jour' : 'nuit') : prefs.theme;
+  if (R) document.documentElement.dataset.ramadan = R.k; else delete document.documentElement.dataset.ramadan;
   document.documentElement.dataset.theme = t;
   document.documentElement.classList.toggle('tv', !!prefs.tv);
   document.documentElement.style.setProperty('--ts', prefs.size / 28); // la traduction et la phonétique suivent la taille choisie
-  $('meta[name="theme-color"]').content = t === 'nuit' ? '#070605' : '#efe6d8';
+  $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070605';
 }
 
 // ---------- Icônes ----------
@@ -435,10 +454,15 @@ const dlKey = (r, s) => (contOn(r) ? `${r}:${s}:c` : `${r}:${s}`); // les deux f
 const applyRate = () => players.forEach((p) => { p.defaultPlaybackRate = prefs.rate; p.playbackRate = prefs.rate; });
 players.forEach((p) => p.addEventListener('loadedmetadata', applyRate));
 
+// La sourate d'après. Un juz lancé d'un bouton va jusqu'à sa fin, même quand « Enchaîner les sourates » est coupé.
+function suite() {
+  const s = (prefs.chain || st.juz) && nextAvail(st.r, st.s, 1);
+  return s && !prefs.chain && !dansJuz(st.juz, s, 0) ? 0 : s;
+}
 function nextItem() {
   if (st.pre) return { pre: false, s: st.s, i: 0 };
   if (st.i + 1 < VERSES[st.s - 1]) return { pre: false, s: st.s, i: st.i + 1 };
-  const s = prefs.chain && nextAvail(st.r, st.s, 1);
+  const s = suite();
   return s ? { pre: hasBism(s), s, i: 0 } : null;
 }
 function preloadNext() {
@@ -478,7 +502,7 @@ function pushRecent(r, s) {
 function play(r, s, i = 0) {
   r = RBY[r] ? r : voice();
   if (!hasSurah(r, clampSurah(s))) return toast(T`Cette sourate n'est pas disponible pour ce récitateur.`);
-  st.r = r;
+  st.r = r; st.juz = 0;
   st.s = clampSurah(s);
   pushRecent(st.r, st.s);
   st.i = Math.min(Math.max(0, i), VERSES[st.s - 1] - 1);
@@ -494,7 +518,7 @@ function play(r, s, i = 0) {
 // Sourate suivante préparée d'avance : à la fin, elle doit partir sans rien attendre, sinon le téléphone verrouillé endort l'app pendant le silence.
 let ready = null;
 async function prepNext() {
-  const { r } = st, s = prefs.chain && nextAvail(r, st.s, 1), key = r + ':' + s;
+  const { r } = st, s = suite(), key = r + ':' + s;
   if (!s || ready?.key === key) return;
   const [src, tm] = await Promise.all([srcFor(fullUrl(r, s)), getTimings(r, s)]);
   if (ready?.src.startsWith('blob:')) URL.revokeObjectURL(ready.src);
@@ -564,8 +588,8 @@ function goAyah(i) {
   startAyah();
 }
 function nextSurah() {
-  const n = prefs.chain && nextAvail(st.r, st.s, 1);
-  if (n) return play(st.r, n);
+  const n = suite(), j = st.juz;
+  if (n) { play(st.r, n); st.juz = j; return; }
   A().pause();
   sync();
 }
@@ -805,7 +829,7 @@ large.addEventListener('change', () => render());
 const rinfo = (r, tail) => [r.country && T(r.country), surahCount(r.id) < 114 ? T`${surahCount(r.id)} sourates` : tail].filter(Boolean).join(' · ');
 const ligne = (href, t, s = '', right = '') => `<a class="ligne" href="${href}"><span><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${right}${I.fwd}</a>`;
 const fond = (img) => `<div class="fond" aria-hidden="true"><div class="visage">${img}</div></div>`;
-const today2 = () => { const s = nextSky(); return s ? `${s.l} ${s.at}` : T`Aujourd'hui`; };
+const today2 = () => { const R = moment(), s = nextSky(); if (R && route === '') return R.k === 'aid' ? T`1 chawwal` : R.k === 'jour' ? T`${R.d} ramadan` : R.k === 'iftar' ? pt('Maghrib') : prayer ? `Fajr ${pt('Fajr')}` : T`Ramadan`; return s ? `${s.l} ${s.at}` : T`Aujourd'hui`; };
 const haut = (left) => `<header class="haut">${left}<span class="acts"><a class="jour" href="#/jour">${today2()}</a><a class="icon-btn" href="#/recherche" aria-label="${T`Rechercher`}">${I.search}</a></span></header>`;
 
 // ---------- Accueil : une sourate remplit l'écran, on glisse vers la suivante ----------
@@ -819,7 +843,49 @@ function homeSurahs() {
   hm.was = st.s;
   return l;
 }
+// ---------- Accueil du Ramadan : le lustre des trente lampes ----------
+const dansJuz = (j, s, i) => { const x = s * 1000 + i + 1, b = (k) => { const [a, v] = (JUZ[k - 1] || '115:1').split(':').map(Number); return a * 1000 + v; }; return j > 0 && x >= b(j) && x < b(j + 1); };
+const juzNoms = (j, fin = j) => { const l = VERSES.map((_, k) => k + 1).filter((s) => dansJuz(j, s, 0) || dansJuz(fin, s, 0) || JUZ[j - 1].startsWith(s + ':')).map((s) => NAMES_LATIN[s - 1]); return l.length === 1 ? l[0] : l.length === 2 ? T`${l[0]} et ${l[1]}` : T`${l[0]} à ${l[l.length - 1]}`; };
+const juzOn = (j) => st.r && dansJuz(j, st.s, st.i);
+function juzGo(j) {
+  if (juzOn(j)) return toggle();
+  if (!st.r && last && dansJuz(j, last.s, last.i)) play(last.r, last.s, last.i);
+  else { const [s, v] = JUZ[j - 1].split(':').map(Number), r = VERSES.every((_, k) => !dansJuz(j, k + 1, 0) || hasSurah(voice(), k + 1)) && hasSurah(voice(), s) ? voice() : 'alafasy'; play(r, s, v - 1); }
+  st.juz = j;
+}
+function lusGo(R) {
+  const on = juzOn(R.d), playing = on && !A().paused, cur = on ? st : !st.r && last && dansJuz(R.d, last.s, last.i) ? last : null;
+  const deux = R.d === 29 && R.n === 29, t = on || R.k === 'jour' ? (deux ? T`Juz 29 et 30` : T`Juz ${R.d}`) : deux ? T`Écouter les juz 29 et 30` : T`Écouter le juz ${R.d}`; // mois de 29 jours : les deux derniers juz le même jour
+  return `<button class="rond" data-act="juz-go" data-v="${R.d}" aria-label="${playing ? T`Pause` : on || R.k === 'jour' ? T`Écouter ${t}` : t}">${playing ? I.pause : I.play}</button>
+    <button class="go-t" data-act="${on ? 'open' : 'juz-go'}" data-v="${R.d}"><span>${t}<small>${cur ? `${NAMES_LATIN[cur.s - 1]}, ${T`verset ${cur.i + 1}`}` : juzNoms(R.d, deux ? 30 : R.d)}</small></span></button>`;
+}
+function lustreView(R) {
+  const sky = nextSky(), dua = DOUA.iftar.l[0], en = prefs.ui === 'en';
+  const go = `<div class="go" id="lus-go">${lusGo(R)}</div>`;
+  const pied = R.k === 'jour' ? `<div class="lus-j"><h1 aria-label="${T`${R.d} ramadan`}">${R.d}</h1>${prayer ? `<p><small>${sky.l}</small><b>${sky.at}</b><small id="pleft" data-k="${sky.k}">${T`dans ${leftLabel(sky.left)}`}</small></p>` : ''}</div>${go}`
+    : R.k === 'iftar' ? `<h1 class="t">${T`C'est l'heure`}</h1><a href="#/doua/iftar"><p class="ar" lang="ar" dir="rtl">${dua.ar}</p><p class="fr">${en ? dua.en : dua.fr}</p></a>`
+    : R.k === 'nuit' ? `<h1 class="t">${T`La nuit<br>du Coran`}</h1>${go}`
+    : R.k === 'dix' ? `<h1 class="t">${en ? T`${R.d}e nuit` : `${R.d}<sup>e</sup> nuit`}</h1><p class="ar" lang="ar" dir="rtl">سَلَٰمٌ هِىَ حَتَّىٰ مَطْلَعِ ٱلْفَجْرِ</p><p class="fr">${T`Elle est paix et salut jusqu'à l'apparition de l'aube.`}</p>${go}`
+    : `<h1 class="t">${T`Aïd<br>moubarak`}</h1><p class="fr">${T`Qu'Allah accepte ton jeûne et tes prières.`}</p>`;
+  return `<section class="ecran lus lus-${R.k}"><div class="lus-f" id="lustre"></div>${haut(`<span class="logo">NŪN</span>`)}
+    <div class="pied">${pied}<a class="vers" href="#/sourates">${T`Toutes les sourates`}${I.fwd}</a>${R.k === 'aid' && R.n === 29 ? `<button class="vers" data-act="trente" data-v="${R.y}">${T`Je jeûne encore un jour`}</button>` : ''}</div></section>`;
+}
+// Le lustre prend la place que le texte lui laisse, sur tous les écrans.
+function poserLustre() {
+  const box = $('#lustre'), R = box && moment();
+  if (!R) return;
+  const w = box.clientWidth, h = box.clientHeight, pied = $('.lus .pied'), max = prefs.tv ? 9e5 : 1.7e6;
+  if (!pied) return void lustre(box, R.k, R.d, { n: R.n, x: w / 2, y: h / 2, r: Math.min(w, h) * .43, bas: 3, max });
+  if (wide()) return void lustre(box, R.k, R.d, { n: R.n, x: w * .7, y: h * .53, r: Math.min(h * .41, w * .26), bas: 1, large: true, max });
+  const haut = 64, y1 = pied.offsetTop - 14, r = Math.max(60, Math.min(w * .445, (y1 - haut) / 2.14));
+  lustre(box, R.k, R.d, { n: R.n, x: w / 2, y: Math.max(haut + r * 1.07, Math.min(h * .335, y1 - r * 1.07)), r, bas: y1 / h, max });
+}
+window.addEventListener('resize', poserLustre);
+document.fonts?.ready.then(poserLustre);
+
 function homeView() {
+  const R = route === '' && moment();
+  if (R) return lustreView(R);
   const l = homeSurahs(), r = RBY[hv()];
   if (prefs.tv) return roueView('sourates', { img: portrait(r), items: l.map((s) => ({ id: s, t: NAMES_LATIN[s - 1] })), at: hm.s });
   return `<section class="ecran acc">${fond(portrait(r))}${haut(`<span class="logo">NŪN</span>`)}
@@ -879,7 +945,9 @@ function setupHome() {
 }
 // Appelée à chaque verset : l'accueil suit la sourate qui joue, sans se redessiner.
 function syncHome() {
-  if (route !== '') return;
+  if ($('#lus-go')) keepFocus($('#lus-go'), lusGo(moment() || { k: 'jour', d: 1, n: 30 }));
+  if (!$('#pel') && !$('#roue')) return;
+  if (route !== '' && route !== 'sourates') return;
   const moved = st.r && st.s !== hm.was;
   if (moved && hm.r && hm.r !== st.r) hm.r = null;
   if (moved) { hm.was = st.s; if ($('#pel')) pelGo(st.s); else roueSet(rl.items.findIndex((x) => x.id === st.s)); }
@@ -946,7 +1014,7 @@ function setupRoue() {
 function roueOpen() {
   const x = rl.items[rl.k];
   if (rl.page === 'sourates') return homeGo();
-  if (rl.page === 'voix' && prefs.tv) { hm.r = x.id; location.hash = '#/'; return; } // à la télé, on choisit ensuite la sourate sur l'accueil
+  if (rl.page === 'voix' && prefs.tv) { hm.r = x.id; location.hash = moment() ? '#/sourates' : '#/'; return; } // à la télé, on choisit ensuite la sourate sur l'accueil
   location.hash = '#/' + (rl.page === 'voix' ? 'recitateur/' : '') + x.id;
 }
 // Flèches du clavier et de la télécommande. Renvoie true quand la roue a pris la touche.
@@ -1013,7 +1081,7 @@ function skyNow() {
   const f = prayer ? toMin(pt('Fajr')) : 360, g = prayer ? toMin(pt('Maghrib')) : 1080, m = nowMin(), day = m >= f && m < g;
   return { day, d: day ? (m - f) / (g - f) : ((m - g + 1440) % 1440) / (1440 - g + f) };
 }
-const hijri = () => { try { return new Intl.DateTimeFormat(prefs.ui + '-u-ca-islamic-umalqura', { day: 'numeric', month: 'long' }).format(Date.now() + prefs.ramadan * 86400000); } catch { return ''; } };
+const hijri = () => { try { return new Intl.DateTimeFormat(prefs.ui + '-u-ca-islamic-umalqura', { day: 'numeric', month: 'long' }).format(Date.now() + (prefs.ramadan - (prefs.trente && prefs.trente === hijriDe()?.year && hijriDe().month === 10 ? 1 : 0)) * 86400000); } catch { return ''; } };
 const JUZ = ['1:1', '2:142', '2:253', '3:93', '4:24', '4:148', '5:82', '6:111', '7:88', '8:41', '9:93', '11:6', '12:53', '15:1', '17:1', '18:75', '21:1', '23:1', '25:21', '27:56', '29:46', '33:31', '36:28', '39:32', '41:47', '46:1', '51:31', '58:1', '67:1', '78:1'];
 const juzPages = (j) => (j === 1 ? 21 : j === 30 ? 23 : 20); // mushaf de Médine, 604 pages
 let juz = ls.get('nun.juz', { y: 0, l: [] }); // juz lus pendant ce Ramadan
@@ -1031,8 +1099,8 @@ const ramLines = ([day, y]) => {
 };
 function jourView() {
   const np = nextPrayer(), sky = nextSky(), ram = ramadan(), vd = verseOfDay(), hd = hadithOfDay(), slot = isMorning() ? 'matin' : 'soir', m = nowMin();
-  return `<div class="duo-j"><div class="top">${backBtn()}<span class="mid">${ram ? T`Ramadan` : T`Aujourd'hui`}</span><span class="acts"><span class="muted">${ram ? ram[1] : hijri()}</span></span></div>
-    <div class="ciel">${arcSvg()}</div>
+  return `<div class="duo-j${moment() ? ' duo-l' : ''}"><div class="top">${backBtn()}<span class="mid">${ram ? T`Ramadan` : T`Aujourd'hui`}</span><span class="acts"><span class="muted">${ram ? ram[1] : hijri()}</span></span></div>
+    ${moment() ? '<div class="ciel lus-c" id="lustre" aria-hidden="true"></div>' : `<div class="ciel">${arcSvg()}</div>`}
     <div class="jr">${ram ? ramHead(ram, sky) : prayer ? `<div class="pr"><div><small>${T`Prochaine prière` + (np.tomorrow ? T` · demain` : '')}</small><b>${np.l}</b><small id="pleft" data-k="${np.k}">${T`dans ${leftLabel(np.left)}`}</small></div><div><b>${np.at}</b></div></div>` : `<h1 class="two">${T`Horaires de prière`}<span>${T`Active-les : le soleil suivra le ciel de ta ville.`}</span></h1><button class="btn-grad big" data-act="prayer-on">${T`Activer`}</button>`}
     ${prayer ? `<div class="pl" aria-label="${T`Horaires de prière`}">${PRAYERS.map(([k, l]) => `<p class="${k === np.k ? 'on' : toMin(pt(k)) < m ? 'passe' : ''}"><span>${l}</span>${pt(k)}</p>`).join('')}</div>` : ''}
     <div class="lignes">${ram ? ramLines(ram) : ''}${ligne('#/adhkar', T(SLOTS[slot][1]), '', `<em>${dhikrLeft(slot)}</em>`)}
@@ -1514,7 +1582,7 @@ function privacyView() {
     <h1 class="two">${T`Confidentialité`}<br><span>${COMPTEUR ? T`Nūn n'a ni compte, ni publicité. Personne ne sait ce que tu écoutes.` : T`Nūn n'a ni compte, ni publicité, ni mesure d'audience.`}</span></h1>
     ${bl(T`Ce qui reste sur ton appareil`, T`Tes favoris, ta khatma, tes marque-pages, tes leçons, ton temps d'écoute, tes réglages et tes sourates téléchargées. Nūn ne les reçoit jamais.`)}
     ${bl(T`Ta position`, T`Seulement si tu actives les horaires. Elle est arrondie à environ 1 km, puis envoyée à aladhan.com pour calculer les prières. La direction de la Qibla est calculée sur ton appareil.`)}
-    ${COMPTEUR ? bl(T`Le nombre d'utilisateurs`, T`Au plus une fois par jour, Nūn signale à goatcounter.com qu'elle a été ouverte. Le compteur garde le jour, le pays, la langue et le type d'appareil. Jamais ton nom, ton adresse IP, ni ce que tu écoutes ou lis. Tu peux l'arrêter ici.`) + swrow('compte', T`Compter mes ouvertures`) : ''}
+    ${COMPTEUR ? bl(T`Le nombre d'utilisateurs`, T`Au plus une fois par jour, Nūn signale à goatcounter.com qu'elle a été ouverte. Le compteur garde le jour, le pays et le type d'appareil. Jamais ton nom, ton adresse IP, ni ce que tu écoutes ou lis. Tu peux l'arrêter ici.`) + swrow('compte', T`Compter mes ouvertures`) : ''}
     ${bl(T`Les sites qui fournissent le contenu`, T`Comme tout site que tu ouvres, ils voient ton adresse IP et ce que tu demandes : une sourate, un mot recherché.`)}
     <div class="lignes info">${[[T`Récitations`, 'everyayah.com, mp3quran.net, archive.org, naatify.com'], [T`Textes et recherche`, 'alquran.cloud, quran.com, jsdelivr.net'], [T`Invocations`, 'hisnmuslim.com'], [T`Horaires de prière`, 'aladhan.com'], [T`Polices et hébergement`, 'Google Fonts, GitHub Pages']].map(([t, s]) => `<div class="ligne"><span><b>${t}</b><small>${s}</small></span></div>`).join('')}</div>
     ${bl(T`Tout effacer`, T`Supprime l'app et les données du site dans ton navigateur : il ne reste rien.`)}
@@ -1596,7 +1664,7 @@ function settingsView(sub) {
   return `${top}<h1 class="two">${T`Réglages`}</h1>
     <div class="lignes">${cyrow('ui', 'Langue · Language')}${cyrow('theme', T`Apparence`)}${swrow('whole', T`Audio en continu`)}${swrow('chain', T`Enchaîner les sourates`)}${swrow('tr', T`Traduction`)}
       <button class="ligne" data-act="sheet"><span><b>${T`Texte et lecture`}</b></span>${I.fwd}</button>
-      ${ligne('#/reglages/horaires', T`Horaires de prière`, '', `<em>${prayer ? T`Activés` : T`Désactivés`}</em>`)}${swrow('tv', T`Écran TV`)}</div>
+      ${ligne('#/reglages/horaires', T`Horaires de prière`, '', `<em>${prayer ? T`Activés` : T`Désactivés`}</em>`)}${swrow('lustre', T`Mode Ramadan`)}${swrow('tv', T`Écran TV`)}</div>
     <div class="lignes"><button class="ligne" data-act="clear-dl"><span><b>${T`Sourates hors-ligne`}</b><small id="storage">${T`${downloaded.size} sourate(s) téléchargée(s)`}</small></span><em>${T`Vider`}</em></button>
       ${ligneBtn('backup', T`Sauvegarder`, T`Favoris, khatma et réglages, dans un petit fichier`)}${ligneBtn('backup-pick', T`Restaurer`, T`Depuis un fichier de sauvegarde`)}</div>
     <div class="lignes">${ligneBtn('share-app', T`Envoyer l'app à un proche`)}${MAIL && !prefs.tv ? ligne('#/contacter', T`Contacter`, T`Une question, une idée, un merci`) + ligne('#/signaler', T`Signaler une erreur`, T`Un texte, un son ou un problème`) : ''}${ligne('#/confidentialite', T`Confidentialité`, T`Ce que Nūn garde et ce qui sort`)}</div>
@@ -1623,7 +1691,7 @@ function renderDock(nav) {
   const cur = st.r ? st : last;
   const playing = st.r && !A().paused;
   // L'accueil montre déjà la lecture ; ailleurs, une ligne fine au-dessus du menu.
-  const cache = !cur || (route === '' && !prefs.tv) || (!wide() && $('#roue') && !st.r);
+  const cache = !cur || ($('.lus') ? !st.r || juzOn((moment() || {}).d) : (route === '' || route === 'sourates') && !prefs.tv) || (!wide() && $('#roue') && !st.r);
   document.documentElement.classList.toggle('avec-lecture', !cache);
   const k = cur && cur.r + ':' + cur.s, noSync = st.r && st.cont && !st.tm, pp = `<button class="pp" data-act="toggle" aria-label="${playing ? T`Pause` : T`Lancer la lecture`}">${playing ? I.pause : I.play}</button>`;
   if (wide()) {
@@ -1801,14 +1869,14 @@ window.addEventListener('popstate', (e) => {
 // ---------- Mises à jour ----------
 let route = '';
 const IN_PLUS = ['adhkar', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'], IN_PROFILE = ['profil', 'confidentialite', 'signaler', 'contacter', 'reglages', 'marque-pages', 'statistiques'];
-const navOf = (r) => (r === 'jour' ? '' : r === 'recitateur' ? 'recitateurs' : IN_PLUS.includes(r) ? 'plus' : IN_PROFILE.includes(r) ? 'profil' : r);
+const navOf = (r) => (r === 'jour' || r === 'sourates' ? '' : r === 'recitateur' ? 'recitateurs' : IN_PLUS.includes(r) ? 'plus' : IN_PROFILE.includes(r) ? 'profil' : r);
 function render() {
-  applyTheme();
   document.documentElement.lang = prefs.ui;
   document.title = T`Nūn — Récitations du Coran`;
   $('#player').setAttribute('aria-label', T`Lecteur`);
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre', 'confidentialite', 'jour', 'reglages', 'marque-pages', 'statistiques', ...(MAIL ? ['signaler', 'contacter'] : [])].includes(p) ? p : '';
+  route = ['sourates', 'recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre', 'confidentialite', 'jour', 'reglages', 'marque-pages', 'statistiques', ...(MAIL ? ['signaler', 'contacter'] : [])].includes(p) ? p : '';
+  applyTheme();
   $('#view').innerHTML = route === 'jour' ? jourView() : route === 'reglages' ? settingsView(a) : route === 'marque-pages' ? marksView() : route === 'statistiques' ? statsView() : route === 'confidentialite' ? privacyView() : route === 'signaler' ? reportView() : route === 'contacter' ? contactView() : route === 'doua' ? douaView(a) : route === 'noms' ? '<section class="ds nom"></section>' : route === 'qibla' ? '<section class="ds qib"></section>' : route === 'apprendre' ? learnView(a) : route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
   const navRoute = navOf(route);
   if (!IN_PROFILE.includes(route)) { rp.h = location.hash; rp.t = route === 'lire' && +a ? NAMES_LATIN[a - 1] + (b ? ' ' + a + ':' + b : '') : $('#view h1')?.innerText.split('\n')[0] || $('.ds')?.getAttribute('aria-label') || T`Accueil`; }
@@ -1824,7 +1892,8 @@ function render() {
   if (route === 'adhkar' || route === 'doua') fillAdhkar(a);
   else dhikrAudio.pause();
   if (route === 'hadiths') fillHadiths();
-  setupHome(); setupRoue();
+  setupHome(); setupRoue(); poserLustre();
+  if ($('.lus') && prefs.tv && !st.open && document.activeElement === document.body) $('.lus .pied button, .lus .pied a').focus({ preventScroll: true });
   if ($('#roue') && prefs.tv && !st.open && document.activeElement === document.body) $('#roue').children[rl.k].focus({ preventScroll: true });
   if (route === 'jour') { fillVerseOfDay(); fillHadithOfDay(); }
   if (route === 'reglages' && navigator.storage?.estimate) navigator.storage.estimate().then(({ usage }) => { const el = $('#storage'); if (el) el.textContent = T`${downloaded.size} sourate(s) · ${(usage / 1048576).toFixed(0)} Mo utilisés`; });
@@ -1838,6 +1907,7 @@ function fillVerseOfDay() {
 function sync() {
   syncHome();
   renderDock(navOf(route));
+  poserLustre();
   renderPlayer();
   $$('.srow.on').forEach((b) => b.classList.remove('on'));
   if (st.r) $(`.srow[data-r="${st.r}"][data-s="${st.s}"]`)?.classList.add('on');
@@ -1994,6 +2064,8 @@ document.addEventListener('click', async (e) => {
     case 'lec-rep': lc.pick = +d.v; drawLec(); break;
     case 'lec-next': location.replace('#/apprendre/' + d.v); break;
     case 'compass': askCompass().call(DeviceOrientationEvent).then((r) => { if (r === 'granted') { stopCompass(); startCompass(); setTimeout(() => { if ($('.qib') && qb.h == null) toast(T('Aucune boussole trouvée sur cet appareil.')); }, 2000); } else toast(T('Sans la boussole, Nūn montre seulement l’angle.')); }).catch(() => {}); break;
+    case 'juz-go': juzGo(+d.v); break;
+    case 'trente': prefs.trente = +d.v; savePrefs(); render(); break;
     case 'juz': {
       const [, y] = ramadan() || [0, 0], l = juzRead(y), k = +d.v;
       if (!y) break;
@@ -2106,12 +2178,17 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('hashchange', () => { closeSheet(true); render(); if (!/^#\/lire\/\d+\/\d+/.test(location.hash)) toTop(); });
 window.addEventListener('pagehide', () => ls.set('nun.stats', stats));
-setInterval(() => {
-  if (prefs.theme === 'auto') applyTheme();
+let vuM = JSON.stringify(moment());
+function minute() {
+  const m = JSON.stringify(moment());
+  if (prefs.theme === 'auto' || m !== vuM) applyTheme();
+  if (m !== vuM) { vuM = m; if (route === '' || route === 'jour') render(); } // Maghrib, Fajr, Aïd : l'accueil change de lumière
   if (prayerStale()) return refreshPrayer(); // minuit passé : horaires du nouveau jour
   const np = nextSky(), el = $('#pleft');
   if (np && el) { if (el.dataset.k !== np.k) render(); else el.textContent = T`dans ${leftLabel(np.left)}`; }
-}, 60000);
+}
+setInterval(minute, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) minute(); });
 document.addEventListener('input', (e) => { if (e.target.id === 'nomr') goNom(+e.target.value - 1, true); });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'tl') {
@@ -2234,7 +2311,7 @@ document.addEventListener('touchend', () => {
 // Mini-lecteur : gauche/droite pour changer de verset, vers le haut pour ouvrir. Feuilles : vers le bas pour fermer.
 let swipe = null;
 document.addEventListener('touchstart', (e) => {
-  const t = e.touches[0], zone = e.target.closest('#player, .mini, .sheet, .ds, .hread');
+  const t = e.touches[0], zone = e.target.closest('#player, .mini, .sheet, .ds, .hread, .lus');
   swipe = zone && e.touches.length === 1 && !e.target.closest('.track, input, select') ? { zone, x: t.clientX, y: t.clientY, at: Date.now(), top: e.target.closest('.p-bar, .grab') ? 0 : (e.target.closest('.p-scene') || zone).scrollTop } : null;
 }, { passive: true });
 document.addEventListener('touchend', (e) => {
@@ -2249,6 +2326,7 @@ document.addEventListener('touchend', (e) => {
   if (zone.matches('#player') && down) return closePlayer();
   if (horiz && zone.matches('.ds')) return stepDs(dx < 0 ? 1 : -1);
   if (zone.matches('.ds')) return;
+  if (zone.matches('.lus')) { if (horiz && dx < 0) location.hash = '#/sourates'; return; }
   if (zone.matches('.hread')) { if (horiz) $$('.hnav [data-act="hgo"]').find((x) => x.classList.contains('rond') === dx < 0)?.click(); return; }
   if (horiz) {
     if (!st.r) return;
