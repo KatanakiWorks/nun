@@ -13,7 +13,7 @@ float tr(float d,float w){return 1.-smoothstep(w*.35,w*1.15,abs(d));}
 void main(){
   float u=min(r.x,r.y),px=1.4/u/R,st=6.28318/N;
   vec2 p=vec2(gl_FragCoord.x,r.y-gl_FragCoord.y),q=(p-c*r)/u/R;float l=length(q),y=p.y/r.y,th=atan(q.x,-q.y),f=th+ro;
-  float g=bas3(q*2.4+3.137);
+  float g=nu>.5?.5:bas3(q*2.4+3.137);
   vec3 o=mix(b,a,smoothstep(.1,1.9,l))*(.72+.55*g)+h*exp(-pow((y-ch)*3.4,2.))*(.8+.4*g);
   // Lumière reçue de toutes les lampes : l'angle avance par rotation, sans cosinus dans la boucle.
   float hal=0.,lum=0.,perle=0.;vec3 pc=vec3(0.);vec2 ro1=vec2(cos(st),sin(st)),cs=vec2(cos(f-st),sin(f-st))*l;
@@ -23,7 +23,7 @@ void main(){
   {vec2 d=q+vec2(0.,.68);float D2=dot(d,d),aa=1./(1.+17.*D2);aa*=aa;hal+=1.3*clamp(on-sel+1.,0.,1.)*(.27*aa+.62*aa*aa*aa);}
   float fl=smoothstep(1.02,2.6,l),mot=1.,ex=smoothstep(1.03,1.16,l);
   if(ex>0.)mot=aj(vec2(th+ro*.25,log(max(l,.02)))*20./6.28318+vec2(.5,.31),.05+.20*fl);
-  if(nu>.5){mot=aj(p/r.x*3.2+.31,.16);ex=1.;lum=9.;l=1.35;}
+  if(nu>.5){mot=aj(p/r.x*3.+.31,.16);ex=1.;lum=9.;l=1.35;}
   if(cl<.5)o+=vec3(1.,.47,.18)*mot*ex*(.20+.80*clamp(lum*.085,0.,1.25))*exp(-(l-1.)*1.15)*(.85+.4*g)*PR;else o*=mix(vec3(1.),vec3(.80,.66,.50),(1.-mot)*ex*exp(-(l-1.)*.8)*.85);
   if(nu>.5){gl_FragColor=vec4(pow(1.-exp(-o*1.6),vec3(1./2.2)),1.);return;}
   vec2 gq=q*17.+vec2(0.,t*.05),gi=floor(gq);
