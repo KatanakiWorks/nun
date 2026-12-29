@@ -10,8 +10,9 @@ import { KEEP, readBackup } from './backup.js';
 import { barres, serie, somme, duree } from './stats.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 54; // la même que dans sw.js (vérifié par selfcheck)
-const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
+const VERSION = 55; // la même que dans sw.js (vérifié par selfcheck)
+const MAIL = ['hichamabdoulkarim', 'gmail.com'].join('@'); // reçoit les messages ; vide : « Contacter » et « Signaler une erreur » restent cachés
+const COMPTEUR = ''; // code du compteur GoatCounter (xxx dans xxx.goatcounter.com) ; vide : rien n'est compté ni envoyé
 
 // ---------- Outils ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -45,7 +46,7 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, aid: 'suivre', rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, aid: 'suivre', compte: true, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
@@ -1510,9 +1511,10 @@ function restoreBackup() {
 function privacyView() {
   const bl = (t, p) => `<h2 class="sec">${t}</h2><p class="lead">${p}</p>`;
   return `<div class="conf"><div class="top">${backBtn()}<span></span></div>
-    <h1 class="two">${T`Confidentialité`}<br><span>${T`Nūn n'a ni compte, ni publicité, ni mesure d'audience.`}</span></h1>
+    <h1 class="two">${T`Confidentialité`}<br><span>${COMPTEUR ? T`Nūn n'a ni compte, ni publicité. Personne ne sait ce que tu écoutes.` : T`Nūn n'a ni compte, ni publicité, ni mesure d'audience.`}</span></h1>
     ${bl(T`Ce qui reste sur ton appareil`, T`Tes favoris, ta khatma, tes marque-pages, tes leçons, ton temps d'écoute, tes réglages et tes sourates téléchargées. Nūn ne les reçoit jamais.`)}
     ${bl(T`Ta position`, T`Seulement si tu actives les horaires. Elle est arrondie à environ 1 km, puis envoyée à aladhan.com pour calculer les prières. La direction de la Qibla est calculée sur ton appareil.`)}
+    ${COMPTEUR ? bl(T`Le nombre d'utilisateurs`, T`Au plus une fois par jour, Nūn signale à goatcounter.com qu'elle a été ouverte. Le compteur garde le jour, le pays, la langue et le type d'appareil. Jamais ton nom, ton adresse IP, ni ce que tu écoutes ou lis. Tu peux l'arrêter ici.`) + swrow('compte', T`Compter mes ouvertures`) : ''}
     ${bl(T`Les sites qui fournissent le contenu`, T`Comme tout site que tu ouvres, ils voient ton adresse IP et ce que tu demandes : une sourate, un mot recherché.`)}
     <div class="lignes info">${[[T`Récitations`, 'everyayah.com, mp3quran.net, archive.org, naatify.com'], [T`Textes et recherche`, 'alquran.cloud, quran.com, jsdelivr.net'], [T`Invocations`, 'hisnmuslim.com'], [T`Horaires de prière`, 'aladhan.com'], [T`Polices et hébergement`, 'Google Fonts, GitHub Pages']].map(([t, s]) => `<div class="ligne"><span><b>${t}</b><small>${s}</small></span></div>`).join('')}</div>
     ${bl(T`Tout effacer`, T`Supprime l'app et les données du site dans ton navigateur : il ne reste rien.`)}
@@ -1525,10 +1527,16 @@ const reportView = () => `<div class="conf"><div class="top">${backBtn()}<span><
     <p class="lbl">${T`De quoi s'agit-il ?`}</p><div class="seg" role="radiogroup" aria-label="${T`De quoi s'agit-il ?`}">${REPORT.map((l, k) => `<button role="radio" aria-checked="${rp.k === k}" data-act="rp" data-v="${k}">${T(l)}</button>`).join('')}</div>
     ${rp.t ? `<div id="rpw"><p class="lbl">${T`Où ?`}</p><div class="ligne"><span><b>${esc(rp.t)}</b><small>${T`La dernière page ouverte`}</small></span><button class="rm" data-act="rp-page">${T`Retirer`}</button></div></div>` : ''}
     <label class="lbl" for="rpm">${T`Que faut-il corriger ?`}</label><textarea id="rpm" maxlength="1500"></textarea>
-    <button class="btn-grad big" data-act="rp-send">${T`Ouvrir mon e-mail`}</button><p class="lead sm">${T`Ton message s'ouvre déjà écrit, avec la version de Nūn. Rien ne part avant que tu l'envoies.`}</p></div>`;
+    <button class="btn-grad big" data-act="rp-send">${T`Ouvrir mon e-mail`}</button><p class="lead sm">${T`Ton message s'ouvre déjà écrit, avec la version de Nūn. Rien ne part avant que tu l'envoies.`}</p>${mailRow()}</div>`;
+const mailRow = () => `<div class="ligne"><span><small>${MAIL}</small></span><button class="rm" data-act="mail-copie">${T`Copier`}</button></div>`; // pour qui n'a pas d'app d'e-mail
+const contactView = () => `<div class="conf"><div class="top">${backBtn()}<span></span></div>
+    <h1 class="two">${T`Contacter`}<br><span>${T`la personne qui a créé Nūn`}</span></h1>
+    <label class="lbl" for="rpm">${T`Ton message`}</label><textarea id="rpm" maxlength="1500"></textarea>
+    <button class="btn-grad big" data-act="rp-send">${T`Ouvrir mon e-mail`}</button><p class="lead sm">${T`Ton message s'ouvre déjà écrit, avec la version de Nūn. Rien ne part avant que tu l'envoies.`}</p>${mailRow()}</div>`;
 function sendReport() {
-  const body = [$('#rpm').value.trim(), '', rp.t && `${rp.t} : ${appUrl(rp.h)}`, `Nūn ${VERSION}`].filter((x, k) => x || k === 1).join('\n');
-  location.href = `mailto:${MAIL}?subject=${encodeURIComponent('Nūn : ' + T(REPORT[rp.k]))}&body=${encodeURIComponent(body)}`;
+  const contact = route === 'contacter';
+  const body = [$('#rpm').value.trim(), '', !contact && rp.t && `${rp.t} : ${appUrl(rp.h)}`, `Nūn ${VERSION}`].filter((x, k) => x || k === 1).join('\n');
+  location.href = `mailto:${MAIL}?subject=${encodeURIComponent('Nūn : ' + (contact ? T('Ton message') : T(REPORT[rp.k])))}&body=${encodeURIComponent(body)}`;
 }
 function profileView() {
   const week = somme(barres(stats.days, 'sem')), streak = serie(stats.days).cours;
@@ -1540,7 +1548,7 @@ function profileView() {
       <div class="kbars" role="img" aria-label="${T`${khatm.size} sur 114 sourates`}">${VERSES.map((v, k) => `<i class="${khatm.has(k + 1) ? 'on' : ''}" style="height:${(12 + Math.sqrt(v) * 5.2).toFixed(0)}%"></i>`).join('')}</div>
       <small>${T`Un trait par sourate, plus haut quand elle est longue`}</small></div>
     <div class="lignes">${ligne('#/statistiques', T`Statistiques`)}${nx ? ligne('#/lire/' + nx, T`À lire ensuite`, '', `<em>${NAMES_LATIN[nx - 1]}</em>`) : ''}
-      ${khatm.size ? ligneBtn('khatm-reset', T`Recommencer une khatma`) : ''}${ligne('#/marque-pages', T`Marque-pages`, '', `<em>${marks.size}</em>`)}${ligne('#/reglages', T`Réglages`)}${moyen() ? ligneBtn('inst', T`Installer Nūn`) : ''}</div></div>`;
+      ${khatm.size ? ligneBtn('khatm-reset', T`Recommencer une khatma`) : ''}${ligne('#/marque-pages', T`Marque-pages`, '', `<em>${marks.size}</em>`)}${ligne('#/reglages', T`Réglages`)}${MAIL && !prefs.tv ? ligne('#/contacter', T`Contacter`) : ''}${moyen() ? ligneBtn('inst', T`Installer Nūn`) : ''}</div></div>`;
 }
 // Statistiques : un grand chiffre, ses barres ; toucher une barre montre ce jour (ou ce mois).
 const sv = { p: 'sem', k: -1, neuf: true }; // neuf : les barres montent, sauf quand on en touche une
@@ -1591,7 +1599,7 @@ function settingsView(sub) {
       ${ligne('#/reglages/horaires', T`Horaires de prière`, '', `<em>${prayer ? T`Activés` : T`Désactivés`}</em>`)}${swrow('tv', T`Écran TV`)}</div>
     <div class="lignes"><button class="ligne" data-act="clear-dl"><span><b>${T`Sourates hors-ligne`}</b><small id="storage">${T`${downloaded.size} sourate(s) téléchargée(s)`}</small></span><em>${T`Vider`}</em></button>
       ${ligneBtn('backup', T`Sauvegarder`, T`Favoris, khatma et réglages, dans un petit fichier`)}${ligneBtn('backup-pick', T`Restaurer`, T`Depuis un fichier de sauvegarde`)}</div>
-    <div class="lignes">${ligneBtn('share-app', T`Envoyer l'app à un proche`)}${MAIL ? ligne('#/signaler', T`Signaler une erreur`, T`Un texte, un son ou un problème`) : ''}${ligne('#/confidentialite', T`Confidentialité`, T`Ce que Nūn garde et ce qui sort`)}</div>
+    <div class="lignes">${ligneBtn('share-app', T`Envoyer l'app à un proche`)}${MAIL && !prefs.tv ? ligne('#/contacter', T`Contacter`, T`Une question, une idée, un merci`) + ligne('#/signaler', T`Signaler une erreur`, T`Un texte, un son ou un problème`) : ''}${ligne('#/confidentialite', T`Confidentialité`, T`Ce que Nūn garde et ce qui sort`)}</div>
     <p class="credits">${T`Nūn est gratuit, sans publicité et sans compte.`}<br>${T`Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique via alquran.cloud. Audio : everyayah.com, mp3quran.net, Internet Archive et naatify.com (Be Heaven).`}</p>
     <details class="credits"><summary>${T`Crédits des photos`}</summary>${T`(Wikimedia Commons, fond retiré, lumière unifiée) :`}<br>${CREDITS.filter(([who]) => RECITERS.some((r) => r.photo && r.short === who)).map(([who, src]) => `${esc(who)} : ${esc(credit(src))}`).join('<br>')}</details>`;
 }
@@ -1792,7 +1800,7 @@ window.addEventListener('popstate', (e) => {
 
 // ---------- Mises à jour ----------
 let route = '';
-const IN_PLUS = ['adhkar', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'], IN_PROFILE = ['profil', 'confidentialite', 'signaler', 'reglages', 'marque-pages', 'statistiques'];
+const IN_PLUS = ['adhkar', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre'], IN_PROFILE = ['profil', 'confidentialite', 'signaler', 'contacter', 'reglages', 'marque-pages', 'statistiques'];
 const navOf = (r) => (r === 'jour' ? '' : r === 'recitateur' ? 'recitateurs' : IN_PLUS.includes(r) ? 'plus' : IN_PROFILE.includes(r) ? 'profil' : r);
 function render() {
   applyTheme();
@@ -1800,8 +1808,8 @@ function render() {
   document.title = T`Nūn — Récitations du Coran`;
   $('#player').setAttribute('aria-label', T`Lecteur`);
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre', 'confidentialite', 'jour', 'reglages', 'marque-pages', 'statistiques', ...(MAIL ? ['signaler'] : [])].includes(p) ? p : '';
-  $('#view').innerHTML = route === 'jour' ? jourView() : route === 'reglages' ? settingsView(a) : route === 'marque-pages' ? marksView() : route === 'statistiques' ? statsView() : route === 'confidentialite' ? privacyView() : route === 'signaler' ? reportView() : route === 'doua' ? douaView(a) : route === 'noms' ? '<section class="ds nom"></section>' : route === 'qibla' ? '<section class="ds qib"></section>' : route === 'apprendre' ? learnView(a) : route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
+  route = ['recitateur', 'recitateurs', 'lire', 'recherche', 'profil', 'adhkar', 'plus', 'hadiths', 'doua', 'noms', 'qibla', 'apprendre', 'confidentialite', 'jour', 'reglages', 'marque-pages', 'statistiques', ...(MAIL ? ['signaler', 'contacter'] : [])].includes(p) ? p : '';
+  $('#view').innerHTML = route === 'jour' ? jourView() : route === 'reglages' ? settingsView(a) : route === 'marque-pages' ? marksView() : route === 'statistiques' ? statsView() : route === 'confidentialite' ? privacyView() : route === 'signaler' ? reportView() : route === 'contacter' ? contactView() : route === 'doua' ? douaView(a) : route === 'noms' ? '<section class="ds nom"></section>' : route === 'qibla' ? '<section class="ds qib"></section>' : route === 'apprendre' ? learnView(a) : route === 'hadiths' ? hadithsView(a, b) : route === 'adhkar' ? adhkarView(a) : route === 'plus' ? plusView() : route === 'recitateurs' ? recitersView() : route === 'recitateur' ? reciterView(a) : route === 'lire' ? readView(a, b) : route === 'recherche' ? searchView() : route === 'profil' ? profileView() : homeView();
   const navRoute = navOf(route);
   if (!IN_PROFILE.includes(route)) { rp.h = location.hash; rp.t = route === 'lire' && +a ? NAMES_LATIN[a - 1] + (b ? ' ' + a + ':' + b : '') : $('#view h1')?.innerText.split('\n')[0] || $('.ds')?.getAttribute('aria-label') || T`Accueil`; }
   document.documentElement.classList.toggle('focus', !!$('.ds, .hread'));
@@ -2035,6 +2043,7 @@ document.addEventListener('click', async (e) => {
     case 'rp': rp.k = +d.v; $$('[data-act="rp"]').forEach((b, k) => b.setAttribute('aria-checked', k === rp.k)); break;
     case 'rp-page': rp.t = ''; $('#rpw').remove(); break;
     case 'rp-send': sendReport(); break;
+    case 'mail-copie': toast(await copyText(MAIL) ? T('Adresse copiée.') : MAIL); break;
   }
 });
 
@@ -2251,6 +2260,18 @@ document.addEventListener('touchend', (e) => {
 }, { passive: true });
 
 render();
+
+// Combien de personnes utilisent Nūn : une ouverture par jour et par appareil, sans rien d'autre que le type d'app.
+function compter() {
+  if (!COMPTEUR || !prefs.compte || navigator.globalPrivacyControl || navigator.webdriver || location.hostname !== 'katanakiworks.github.io') return;
+  const vu = ls.get('nun.vu', '');
+  if (vu === today()) return;
+  const sorte = window.NunAndroid ? 'apk' : prefs.tv ? 'tele' : navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'installee' : 'navigateur';
+  const envoie = (p, t) => fetch(`https://${COMPTEUR}.goatcounter.com/count?${new URLSearchParams({ p, t, rnd: Date.now() })}`, { mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
+  envoie(`jour-${sorte}`, `Ouvertures du jour · ${sorte}`).then(() => { ls.set('nun.vu', today()); if (!vu) return envoie(`nouveau-${sorte}`, `Nouveaux appareils · ${sorte}`); }).catch(() => {}); // sans internet : au prochain démarrage
+}
+compter();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) compter(); }); // sur téléphone, l'app reste ouverte plusieurs jours
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

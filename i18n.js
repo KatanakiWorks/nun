@@ -1,6 +1,16 @@
 // Interface en anglais. Clé : le texte français tel qu'il est écrit dans app.js, avec {} à la place de chaque valeur.
 // node selfcheck.mjs vérifie qu'aucun texte de l'app ne manque ici.
 export const EN = {
+  // Contact et compteur
+  'Contacter': 'Contact',
+  'la personne qui a créé Nūn': 'the person who made Nūn',
+  'Ton message': 'Your message',
+  'Une question, une idée, un merci': 'A question, an idea, a thank-you',
+  'Adresse copiée.': 'Address copied.',
+  "Nūn n'a ni compte, ni publicité. Personne ne sait ce que tu écoutes.": 'Nūn has no account and no ads. No one knows what you listen to.',
+  "Le nombre d'utilisateurs": 'How many people use Nūn',
+  "Au plus une fois par jour, Nūn signale à goatcounter.com qu'elle a été ouverte. Le compteur garde le jour, le pays, la langue et le type d'appareil. Jamais ton nom, ton adresse IP, ni ce que tu écoutes ou lis. Tu peux l'arrêter ici.": 'At most once a day, Nūn tells goatcounter.com that it was opened. The counter keeps the day, country, language and type of device. Never your name, your IP address, or what you listen to or read. You can turn it off here.',
+  'Compter mes ouvertures': 'Count my visits',
   // Installer Nūn
   'Installer Nūn': 'Install Nūn',
   'Nūn est installée.': 'Nūn is installed.',
