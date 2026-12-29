@@ -7,7 +7,7 @@ import { DOUA } from './doua.js';
 import { NOMS, NVERS } from './noms.js';
 import { LECONS } from './lecons.js';
 import { KEEP, readBackup } from './backup.js';
-import { lustre } from './lustre.js';
+import { lustre, viser, place, coupole } from './lustre.js';
 import { barres, serie, somme, duree } from './stats.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
@@ -136,11 +136,11 @@ const soir = () => nowMin() >= (prayer ? toMin(pt('Maghrib')) : 1260);
 function moment() {
   const s = soir(), p = prefs.lustre && hijriDe(s ? 1 : 0), m = nowMin(), hier = s && ramadan();
   if (!p) return null;
-  if (hier && prayer && m - toMin(pt('Maghrib')) < 20) return { k: 'iftar', d: hier[0], n: 30 - (p.month === 10 && hier[0] === 29) };
+  if (hier && prayer && m - toMin(pt('Maghrib')) < 20) return { k: 'iftar', d: hier[0], n: 30 - (p.month === 10 && hier[0] === 29), y: hier[1] };
   if (p.month === 10 && p.day === 1) { const n = hijriDe(s ? 0 : -1)?.day || 30; return { k: 'aid', d: n, n, y: p.year }; }
   if (p.month !== 9) return null;
   const n = hijriDe(30 - p.day + (s ? 1 : 0))?.month === 9 ? 30 : 29;
-  return { k: s || m < (prayer ? toMin(pt('Fajr')) : 240) ? (p.day > 20 ? 'dix' : 'nuit') : 'jour', d: p.day, n };
+  return { k: s || m < (prayer ? toMin(pt('Fajr')) : 240) ? (p.day > 20 ? 'dix' : 'nuit') : 'jour', d: p.day, n, y: p.year };
 }
 // Ce que le ciel de l'accueil compte : la prochaine prière, ou l'iftar et la fin du suhoor pendant Ramadan.
 function nextSky() {
@@ -163,6 +163,8 @@ function applyTheme() {
   const R = moment(), chez = route === '' && R; // l'accueil du Ramadan garde toujours la couleur de son moment
   const t = R && (chez || prefs.theme === 'auto') ? (R.k === 'aid' && (chez || !prefs.tv) ? 'jour' : 'nuit') : prefs.theme === 'auto' ? (day && !prefs.tv ? 'jour' : 'nuit') : prefs.theme;
   if (R) document.documentElement.dataset.ramadan = R.k; else delete document.documentElement.dataset.ramadan;
+  const motif = R && route ? (t === 'jour' ? 'aid' : R.k) : ''; // la lumière de la roue sur le haut des autres pages, peinte une fois par moment
+  if (motif && motif !== applyTheme.motif) { const u = coupole(applyTheme.motif = motif); document.documentElement.style.setProperty('--coupole', u ? `url(${u})` : 'none'); }
   document.documentElement.dataset.theme = t;
   document.documentElement.classList.toggle('tv', !!prefs.tv);
   document.documentElement.style.setProperty('--ts', prefs.size / 28); // la traduction et la phonétique suivent la taille choisie
@@ -853,32 +855,116 @@ function juzGo(j) {
   else { const [s, v] = JUZ[j - 1].split(':').map(Number), r = VERSES.every((_, k) => !dansJuz(j, k + 1, 0) || hasSurah(voice(), k + 1)) && hasSurah(voice(), s) ? voice() : 'alafasy'; play(r, s, v - 1); }
   st.juz = j;
 }
-function lusGo(R) {
-  const on = juzOn(R.d), playing = on && !A().paused, cur = on ? st : !st.r && last && dansJuz(R.d, last.s, last.i) ? last : null;
-  const deux = R.d === 29 && R.n === 29, t = on || R.k === 'jour' ? (deux ? T`Juz 29 et 30` : T`Juz ${R.d}`) : deux ? T`Écouter les juz 29 et 30` : T`Écouter le juz ${R.d}`; // mois de 29 jours : les deux derniers juz le même jour
-  return `<button class="rond" data-act="juz-go" data-v="${R.d}" aria-label="${playing ? T`Pause` : on || R.k === 'jour' ? T`Écouter ${t}` : t}">${playing ? I.pause : I.play}</button>
-    <button class="go-t" data-act="${on ? 'open' : 'juz-go'}" data-v="${R.d}"><span>${t}<small>${cur ? `${NAMES_LATIN[cur.s - 1]}, ${T`verset ${cur.i + 1}`}` : juzNoms(R.d, deux ? 30 : R.d)}</small></span></button>`;
+function lusGo(R, j = R.d) {
+  const on = juzOn(j), playing = on && !A().paused, cur = on ? st : !st.r && last && dansJuz(j, last.s, last.i) ? last : null, lu = juzRead(R.y).has(j), court = on || R.k === 'jour' || j !== R.d;
+  const deux = j === 29 && R.n === 29, t = court ? (deux ? T`Juz 29 et 30` : T`Juz ${j}`) : deux ? T`Écouter les juz 29 et 30` : T`Écouter le juz ${j}`; // mois de 29 jours : les deux derniers juz le même jour
+  return `<button class="rond" data-act="juz-go" data-v="${j}" aria-label="${playing ? T`Pause` : court ? T`Écouter ${t}` : t}">${playing ? I.pause : I.play}</button>
+    <button class="go-t" data-act="${on ? 'open' : 'juz-go'}" data-v="${j}"><span>${t}<small>${cur ? `${NAMES_LATIN[cur.s - 1]}, ${T`verset ${cur.i + 1}`}` : juzNoms(j, deux ? 30 : j)}</small></span></button>
+    <button class="lu" data-act="juz" data-v="${j}" aria-pressed="${lu}" aria-label="${lu ? T`${t} : lu` : T`Marquer ${t} comme lu`}">${I.check}<small>${lu ? T`Lu` : T`À lire`}</small></button>`;
 }
-function lustreView(R) {
-  const sky = nextSky(), dua = DOUA.iftar.l[0], en = prefs.ui === 'en';
-  const go = `<div class="go" id="lus-go">${lusGo(R)}</div>`;
-  const pied = R.k === 'jour' ? `<div class="lus-j"><h1 aria-label="${T`${R.d} ramadan`}">${R.d}</h1>${prayer ? `<p><small>${sky.l}</small><b>${sky.at}</b><small id="pleft" data-k="${sky.k}">${T`dans ${leftLabel(sky.left)}`}</small></p>` : ''}</div>${go}`
+// Jour choisi sur la roue ; 0 : aujourd'hui.
+let vise = 0;
+function lusPied(R) {
+  const sky = nextSky(), dua = DOUA.iftar.l[0], en = prefs.ui === 'en', go = (j) => `<div class="go" id="lus-go">${lusGo(R, j)}</div>`;
+  if (vise) {
+    const e = R.k === 'aid' ? vise - R.n - (soir() ? 0 : 1) : vise - R.d + (soir() && R.k !== 'iftar' ? 1 : 0), d = new Date(Date.now() + e * 86400000), f = (o) => new Intl.DateTimeFormat(prefs.ui, { timeZone: prayer?.tz, ...o }).format(d);
+    const q = R.k === 'aid' ? '' : e === 0 ? T`aujourd'hui` : e === -1 ? T`hier` : e === 1 ? T`demain` : e < 0 ? T`il y a ${-e} jours` : T`dans ${e} jours`;
+    return `<div class="lus-j"><h1 aria-label="${T`${vise} ramadan`}">${vise}</h1><p><small>${f({ weekday: 'long' })}</small><b>${f({ day: 'numeric', month: 'short' })}</b><small>${q || '&nbsp;'}</small></p></div>${go(vise)}<button class="vers" data-act="auj">${R.k === 'aid' ? T`Revenir à l'Aïd` : T`Revenir à aujourd'hui`}</button>`;
+  }
+  const pied = R.k === 'jour' ? `<div class="lus-j"><h1 aria-label="${T`${R.d} ramadan`}">${R.d}</h1>${prayer ? `<p><small>${sky.l}</small><b>${sky.at}</b><small id="pleft" data-k="${sky.k}">${T`dans ${leftLabel(sky.left)}`}</small></p>` : ''}</div>${go()}`
     : R.k === 'iftar' ? `<h1 class="t">${T`C'est l'heure`}</h1><a href="#/doua/iftar"><p class="ar" lang="ar" dir="rtl">${dua.ar}</p><p class="fr">${en ? dua.en : dua.fr}</p></a>`
-    : R.k === 'nuit' ? `<h1 class="t">${T`La nuit<br>du Coran`}</h1>${go}`
-    : R.k === 'dix' ? `<h1 class="t">${en ? T`${R.d}e nuit` : `${R.d}<sup>e</sup> nuit`}</h1><p class="ar" lang="ar" dir="rtl">سَلَٰمٌ هِىَ حَتَّىٰ مَطْلَعِ ٱلْفَجْرِ</p><p class="fr">${T`Elle est paix et salut jusqu'à l'apparition de l'aube.`}</p>${go}`
+    : R.k === 'nuit' ? `<h1 class="t">${T`La nuit<br>du Coran`}</h1>${go()}`
+    : R.k === 'dix' ? `<h1 class="t">${en ? T`${R.d}e nuit` : `${R.d}<sup>e</sup> nuit`}</h1><p class="ar" lang="ar" dir="rtl">سَلَٰمٌ هِىَ حَتَّىٰ مَطْلَعِ ٱلْفَجْرِ</p><p class="fr">${T`Elle est paix et salut jusqu'à l'apparition de l'aube.`}</p>${go()}`
     : `<h1 class="t">${T`Aïd<br>moubarak`}</h1><p class="fr">${T`Qu'Allah accepte ton jeûne et tes prières.`}</p>`;
-  return `<section class="ecran lus lus-${R.k}"><div class="lus-f" id="lustre"></div>${haut(`<span class="logo">NŪN</span>`)}
-    <div class="pied">${pied}<a class="vers" href="#/sourates">${T`Toutes les sourates`}${I.fwd}</a>${R.k === 'aid' && R.n === 29 ? `<button class="vers" data-act="trente" data-v="${R.y}">${T`Je jeûne encore un jour`}</button>` : ''}</div></section>`;
+  return `${pied}<a class="vers" href="#/sourates">${T`Toutes les sourates`}${I.fwd}</a>${R.k === 'aid' && R.n === 29 ? `<button class="vers" data-act="trente" data-v="${R.y}">${T`Je jeûne encore un jour`}</button>` : ''}`;
 }
-// Le lustre prend la place que le texte lui laisse, sur tous les écrans.
+const lustreView = (R) => `<section class="ecran lus lus-${R.k}"><div class="lus-f" id="lustre"></div>${haut(`<span class="logo">NŪN</span>`)}
+    <div class="anneau" id="anneau" role="slider" tabindex="0" aria-label="${T`Jours du Ramadan`}" aria-valuemin="1" aria-valuemax="${R.n}"></div>
+    ${ls.get('nun.roue', 0) ? '' : `<p class="aide" id="aide">${T`Fais tourner la roue`}</p>`}
+    <div class="pied" id="pied">${lusPied(R)}</div></section>`;
+// Lampes allumées : un jour de jeûne accompli par lampe ; celle du jour se remplit de l'aube au Maghrib.
+function lampes(R) {
+  if (R.k === 'aid') return R.n;
+  if (R.k === 'iftar') return R.d;
+  if (R.k !== 'jour') return R.d - 1;
+  const c = skyNow();
+  return R.d - 1 + (c.day ? Math.round(Math.max(.02, Math.min(.98, c.d)) * 100) / 100 : nowMin() < 720 ? .02 : .98);
+}
+// La roue prend la place que le texte d'aujourd'hui lui laisse, sur tous les écrans.
 function poserLustre() {
   const box = $('#lustre'), R = box && moment();
   if (!R) return;
-  const w = box.clientWidth, h = box.clientHeight, pied = $('.lus .pied'), max = prefs.tv ? 9e5 : 1.7e6;
-  if (!pied) return void lustre(box, R.k, R.d, { n: R.n, x: w / 2, y: h / 2, r: Math.min(w, h) * .43, bas: 3, max });
-  if (wide()) return void lustre(box, R.k, R.d, { n: R.n, x: w * .7, y: h * .53, r: Math.min(h * .41, w * .26), bas: 1, large: true, max });
-  const haut = 64, y1 = pied.offsetTop - 14, r = Math.max(60, Math.min(w * .445, (y1 - haut) / 2.14));
-  lustre(box, R.k, R.d, { n: R.n, x: w / 2, y: Math.max(haut + r * 1.07, Math.min(h * .335, y1 - r * 1.07)), r, bas: y1 / h, max });
+  const w = box.clientWidth, h = box.clientHeight, pied = $('#pied'), max = prefs.tv ? 9e5 : 1.7e6, e = { k: R.k, d: vise || R.d, n: R.n, on: lampes(R), lu: juzRead(R.y) };
+  if (!pied) return void lustre(box, e, { x: w / 2, y: h / 2, r: Math.min(w, h) * .43, bas: 3, max });
+  let g;
+  if (wide()) g = { x: w * .7, y: h * .53, r: Math.min(h * .41, w * .26), bas: 1, large: true, max };
+  else {
+    if (!vise || !poserLustre.y || poserLustre.h !== h) { poserLustre.y = pied.offsetTop - 14; poserLustre.h = h; } // choisir un jour ne déplace pas la roue
+    const haut = 64, y1 = poserLustre.y, r = Math.max(60, Math.min(w * .445, (y1 - haut) / 2.14));
+    g = { x: w / 2, y: Math.max(haut + r * 1.07, Math.min(h * .335, y1 - r * 1.07)), r, bas: y1 / h, max };
+  }
+  const an = $('#anneau');
+  an.hidden = !lustre(box, e, g); // sans WebGL, pas de roue à tourner
+  Object.assign(an.style, { left: g.x - g.r * 1.06 + 'px', top: g.y - g.r * 1.06 + 'px', width: g.r * 2.12 + 'px', height: g.r * 2.12 + 'px' });
+  const j = vise || R.d;
+  an.setAttribute('aria-valuenow', j); an.setAttribute('aria-valuetext', T`${j} ramadan`);
+}
+function choisir(j, direct) {
+  const R = moment(), an = $('#anneau');
+  if (!R || !an) return;
+  const d = viser(j, direct), v = d === R.d && R.k !== 'aid' ? 0 : d;
+  if ($('#aide')) { $('#aide').remove(); ls.set('nun.roue', 1); }
+  if (v === vise) return;
+  vise = v;
+  $('#pied').innerHTML = lusPied(R);
+  an.setAttribute('aria-valuenow', d); an.setAttribute('aria-valuetext', T`${d} ramadan`);
+  if (navigator.vibrate) navigator.vibrate(4);
+}
+// Le doigt entraîne la roue ; une touche amène la lampe en haut, ou la lune ramène à aujourd'hui.
+let tour = null;
+const angleSur = (e) => { const b = $('#anneau').getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2; return { a: Math.atan2(x, -y), l: Math.hypot(x, y) / (b.width / 2.12) }; };
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.id !== 'anneau' || e.button) return;
+  const { a, l } = angleSur(e);
+  if (l > 1.06) return;
+  tour = { a, l, p: place(), bouge: 0, v: 0, t: e.timeStamp };
+  e.target.setPointerCapture(e.pointerId);
+});
+document.addEventListener('pointermove', (e) => {
+  const R = tour && $('#anneau') && moment();
+  if (!R) return;
+  const { a, l } = angleSur(e), d = Math.atan2(Math.sin(a - tour.a), Math.cos(a - tour.a)), pas = 2 * Math.PI / R.n;
+  tour.a = a; tour.bouge += Math.abs(d) * l;
+  if (l < .2 || tour.bouge < .05) return;
+  tour.v = .6 * tour.v + .4 * (-d / pas) / Math.max(1, e.timeStamp - tour.t); tour.t = e.timeStamp;
+  tour.p -= d / pas;
+  choisir(tour.p, true);
+});
+const lacher = (e) => {
+  const o = tour, R = o && $('#anneau') && moment();
+  tour = null;
+  if (!R) return;
+  if (o.bouge >= .05) return choisir(Math.round(o.p + (e.timeStamp - o.t < 80 ? Math.max(-6, Math.min(6, o.v * 160)) : 0))); // un geste vif lance la roue
+  if (e.type === 'pointercancel') return;
+  if (o.l < .4) return auj();
+  choisir(Math.round(o.p + o.a / (2 * Math.PI / R.n)));
+};
+document.addEventListener('pointerup', lacher);
+document.addEventListener('pointercancel', lacher);
+function auj() {
+  const R = moment();
+  if (!R || !$('#pied')) return;
+  viser(R.d); vise = 0;
+  keepFocus($('#pied'), lusPied(R));
+  $('#anneau').setAttribute('aria-valuenow', R.d);
+}
+// Clavier et télécommande, quand la roue est choisie : gauche et droite la font tourner, bas revient au texte.
+function roueJours(k) {
+  if (document.activeElement?.id !== 'anneau') return false;
+  const c = (vise || moment()?.d || 1);
+  if (k === 'ArrowLeft' || k === 'ArrowRight') { choisir(c + (k === 'ArrowRight' ? 1 : -1)); return true; }
+  if (k === 'ArrowDown' || k === 'Enter') { $('#pied button, #pied a')?.focus({ preventScroll: true }); return true; }
+  return false;
 }
 window.addEventListener('resize', poserLustre);
 document.fonts?.ready.then(poserLustre);
@@ -945,7 +1031,7 @@ function setupHome() {
 }
 // Appelée à chaque verset : l'accueil suit la sourate qui joue, sans se redessiner.
 function syncHome() {
-  if ($('#lus-go')) keepFocus($('#lus-go'), lusGo(moment() || { k: 'jour', d: 1, n: 30 }));
+  if ($('#lus-go')) { const R = moment(); if (R) keepFocus($('#lus-go'), lusGo(R, vise || R.d)); }
   if (!$('#pel') && !$('#roue')) return;
   if (route !== '' && route !== 'sourates') return;
   const moved = st.r && st.s !== hm.was;
@@ -1100,7 +1186,7 @@ const ramLines = ([day, y]) => {
 function jourView() {
   const np = nextPrayer(), sky = nextSky(), ram = ramadan(), vd = verseOfDay(), hd = hadithOfDay(), slot = isMorning() ? 'matin' : 'soir', m = nowMin();
   return `<div class="duo-j${moment() ? ' duo-l' : ''}"><div class="top">${backBtn()}<span class="mid">${ram ? T`Ramadan` : T`Aujourd'hui`}</span><span class="acts"><span class="muted">${ram ? ram[1] : hijri()}</span></span></div>
-    ${moment() ? '<div class="ciel lus-c" id="lustre" aria-hidden="true"></div>' : `<div class="ciel">${arcSvg()}</div>`}
+    ${moment() ? `<a class="ciel lus-c" id="lustre" href="#/" aria-label="${T`Jours du Ramadan`}"></a>` : `<div class="ciel">${arcSvg()}</div>`}
     <div class="jr">${ram ? ramHead(ram, sky) : prayer ? `<div class="pr"><div><small>${T`Prochaine prière` + (np.tomorrow ? T` · demain` : '')}</small><b>${np.l}</b><small id="pleft" data-k="${np.k}">${T`dans ${leftLabel(np.left)}`}</small></div><div><b>${np.at}</b></div></div>` : `<h1 class="two">${T`Horaires de prière`}<span>${T`Active-les : le soleil suivra le ciel de ta ville.`}</span></h1><button class="btn-grad big" data-act="prayer-on">${T`Activer`}</button>`}
     ${prayer ? `<div class="pl" aria-label="${T`Horaires de prière`}">${PRAYERS.map(([k, l]) => `<p class="${k === np.k ? 'on' : toMin(pt(k)) < m ? 'passe' : ''}"><span>${l}</span>${pt(k)}</p>`).join('')}</div>` : ''}
     <div class="lignes">${ram ? ramLines(ram) : ''}${ligne('#/adhkar', T(SLOTS[slot][1]), '', `<em>${dhikrLeft(slot)}</em>`)}
@@ -1691,7 +1777,7 @@ function renderDock(nav) {
   const cur = st.r ? st : last;
   const playing = st.r && !A().paused;
   // L'accueil montre déjà la lecture ; ailleurs, une ligne fine au-dessus du menu.
-  const cache = !cur || ($('.lus') ? !st.r || juzOn((moment() || {}).d) : (route === '' || route === 'sourates') && !prefs.tv) || (!wide() && $('#roue') && !st.r);
+  const cache = !cur || ($('.lus') ? !st.r || juzOn(vise || (moment() || {}).d) : (route === '' || route === 'sourates') && !prefs.tv) || (!wide() && $('#roue') && !st.r);
   document.documentElement.classList.toggle('avec-lecture', !cache);
   const k = cur && cur.r + ':' + cur.s, noSync = st.r && st.cont && !st.tm, pp = `<button class="pp" data-act="toggle" aria-label="${playing ? T`Pause` : T`Lancer la lecture`}">${playing ? I.pause : I.play}</button>`;
   if (wide()) {
@@ -2065,13 +2151,16 @@ document.addEventListener('click', async (e) => {
     case 'lec-next': location.replace('#/apprendre/' + d.v); break;
     case 'compass': askCompass().call(DeviceOrientationEvent).then((r) => { if (r === 'granted') { stopCompass(); startCompass(); setTimeout(() => { if ($('.qib') && qb.h == null) toast(T('Aucune boussole trouvée sur cet appareil.')); }, 2000); } else toast(T('Sans la boussole, Nūn montre seulement l’angle.')); }).catch(() => {}); break;
     case 'juz-go': juzGo(+d.v); break;
+    case 'auj': auj(); break;
     case 'trente': prefs.trente = +d.v; savePrefs(); render(); break;
     case 'juz': {
-      const [, y] = ramadan() || [0, 0], l = juzRead(y), k = +d.v;
+      const y = moment()?.y || ramadan()?.[1], l = juzRead(y), k = +d.v;
       if (!y) break;
       l.has(k) ? l.delete(k) : l.add(k);
+      if (k === 29 && $('#pied') && moment()?.n === 29) l.has(29) ? l.add(30) : l.delete(30); // « Juz 29 et 30 »
       ls.set('nun.juz', juz = { y, l: [...l] });
       if (navigator.vibrate) navigator.vibrate(8);
+      if ($('#lus-go')) { keepFocus($('#lus-go'), lusGo(moment(), vise || moment().d)); poserLustre(); break; }
       render(); $(`.trente [data-v="${k}"]`)?.focus({ preventScroll: true });
       break;
     }
@@ -2171,18 +2260,19 @@ document.addEventListener('keydown', (e) => {
   }
   if (!prefs.tv && !st.open && e.key.startsWith('Arrow') && !e.target.matches?.('input, select, textarea')) { // l'ordinateur se conduit aussi aux flèches
     if ($('#pel') && !$('#layer .sheet') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return homePas(e.key === 'ArrowRight' ? 1 : -1); }
-    if (roueKey(e.key)) return e.preventDefault();
+    if (roueJours(e.key) || roueKey(e.key)) return e.preventDefault();
   }
   if (e.key === ' ' && !e.target.matches('input, button, a, [role="slider"]') && st.r) { e.preventDefault(); toggle(); }
 });
 
-window.addEventListener('hashchange', () => { closeSheet(true); render(); if (!/^#\/lire\/\d+\/\d+/.test(location.hash)) toTop(); });
+window.addEventListener('hashchange', () => { vise = 0; closeSheet(true); render(); if (!/^#\/lire\/\d+\/\d+/.test(location.hash)) toTop(); });
 window.addEventListener('pagehide', () => ls.set('nun.stats', stats));
 let vuM = JSON.stringify(moment());
 function minute() {
   const m = JSON.stringify(moment());
   if (prefs.theme === 'auto' || m !== vuM) applyTheme();
-  if (m !== vuM) { vuM = m; if (route === '' || route === 'jour') render(); } // Maghrib, Fajr, Aïd : l'accueil change de lumière
+  if (m !== vuM) { vuM = m; vise = 0; if (route === '' || route === 'jour') render(); } // Maghrib, Fajr, Aïd : l'accueil change de lumière
+  if (!tour) poserLustre(); // la lampe du jour monte
   if (prayerStale()) return refreshPrayer(); // minuit passé : horaires du nouveau jour
   const np = nextSky(), el = $('#pleft');
   if (np && el) { if (el.dataset.k !== np.k) render(); else el.textContent = T`dans ${leftLabel(np.left)}`; }
@@ -2280,7 +2370,7 @@ document.addEventListener('keydown', (e) => {
   if (k.startsWith('Arrow') && (!typing || leave)) {
     e.preventDefault();
     if (st.open && $('#player').classList.contains('calm')) return; // la touche réaffiche seulement les commandes
-    if (!roueKey(k)) moveFocus(k);
+    if (!roueJours(k) && !roueKey(k)) moveFocus(k);
   }
 }, true);
 
@@ -2311,7 +2401,7 @@ document.addEventListener('touchend', () => {
 // Mini-lecteur : gauche/droite pour changer de verset, vers le haut pour ouvrir. Feuilles : vers le bas pour fermer.
 let swipe = null;
 document.addEventListener('touchstart', (e) => {
-  const t = e.touches[0], zone = e.target.closest('#player, .mini, .sheet, .ds, .hread, .lus');
+  const t = e.touches[0], zone = e.target.id !== 'anneau' && e.target.closest('#player, .mini, .sheet, .ds, .hread, .lus');
   swipe = zone && e.touches.length === 1 && !e.target.closest('.track, input, select') ? { zone, x: t.clientX, y: t.clientY, at: Date.now(), top: e.target.closest('.p-bar, .grab') ? 0 : (e.target.closest('.p-scene') || zone).scrollTop } : null;
 }, { passive: true });
 document.addEventListener('touchend', (e) => {

@@ -562,5 +562,18 @@ export const EN = {
   "Qu'Allah accepte ton jeûne et tes prières.": "May Allah accept your fasting and your prayers.",
   "Toutes les sourates": "All surahs",
   "Je jeûne encore un jour": "I am fasting one more day",
-  "Mode Ramadan": "Ramadan mode"
+  "Mode Ramadan": "Ramadan mode",
+  "{} : lu": "{}: read",
+  "Marquer {} comme lu": "Mark {} as read",
+  "Lu": "Read",
+  "À lire": "To read",
+  "aujourd'hui": "today",
+  "hier": "yesterday",
+  "demain": "tomorrow",
+  "il y a {} jours": "{} days ago",
+  "dans {} jours": "in {} days",
+  "Revenir à aujourd'hui": "Back to today",
+  "Revenir à l'Aïd": "Back to Eid",
+  "Jours du Ramadan": "Days of Ramadan",
+  "Fais tourner la roue": "Turn the wheel"
 };
