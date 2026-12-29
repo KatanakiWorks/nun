@@ -10,9 +10,9 @@ import { KEEP, readBackup } from './backup.js';
 import { barres, serie, somme, duree } from './stats.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 55; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 56; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ['hichamabdoulkarim', 'gmail.com'].join('@'); // reçoit les messages ; vide : « Contacter » et « Signaler une erreur » restent cachés
-const COMPTEUR = ''; // code du compteur GoatCounter (xxx dans xxx.goatcounter.com) ; vide : rien n'est compté ni envoyé
+const COMPTEUR = 'nun-coran'; // code du compteur GoatCounter (xxx dans xxx.goatcounter.com) ; vide : rien n'est compté ni envoyé
 
 // ---------- Outils ----------
 const $ = (s, r = document) => r.querySelector(s);
