@@ -1,6 +1,26 @@
 // Interface en anglais. Clé : le texte français tel qu'il est écrit dans app.js, avec {} à la place de chaque valeur.
 // node selfcheck.mjs vérifie qu'aucun texte de l'app ne manque ici.
 export const EN = {
+  // Installer Nūn
+  'Installer Nūn': 'Install Nūn',
+  'Nūn est installée.': 'Nūn is installed.',
+  'Garde Nūn près de toi.': 'Keep Nūn close.',
+  "Sur ton écran d'accueil, à un geste. Gratuit, sans compte.": 'On your home screen, one tap away. Free, no account.',
+  'Ouvre Nūn dans ton navigateur.': 'Open Nūn in your browser.',
+  "Ici, elle ne peut pas s'installer.": 'It can’t be installed from here.',
+  'Touche Partager': 'Tap Share',
+  'Parfois derrière •••': 'Sometimes behind •••',
+  "Choisis « Sur l'écran d'accueil »": 'Choose “Add to Home Screen”',
+  'Touche Ajouter': 'Tap Add',
+  'Touche ••• en haut': 'Tap ••• at the top',
+  'Choisis « Ouvrir dans le navigateur »': 'Choose “Open in browser”',
+  'Ouvre le menu de ton navigateur': 'Open your browser menu',
+  "Choisis « Ajouter à l'écran d'accueil »": 'Choose “Add to Home screen”',
+  'Installer': 'Install',
+  "J'ai compris": 'Got it',
+  'Copier le lien': 'Copy link',
+  'Plus tard': 'Later',
+  'Continuer ici': 'Continue here',
   // Accueil
   'Bonjour,': 'Good morning,',
   'Bon après-midi,': 'Good afternoon,',

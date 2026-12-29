@@ -1,9 +1,9 @@
 // Service worker : l'app et les textes déjà ouverts restent disponibles hors-ligne.
 // L'audio n'est pas géré ici : l'app le range elle-même dans le cache « nun-audio » quand on télécharge une sourate.
-const SHELL = 'nun-shell-v53';
+const SHELL = 'nun-shell-v54';
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'adhkar.js', 'adhkar-data.js', 'titles.js', 'doua.js', 'noms.js', 'lecons.js', 'backup.js', 'stats.js', 'compat.js', 'hadith-books.json', 'data.js', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/nun-192.png', 'icons/nun-512.png',
   'portraits/alafasy.webp', 'portraits/muaiqly.webp',
   'portraits/dosari.webp', 'portraits/ghamdi.webp', 'portraits/minshawi.webp',
   'portraits/sudais.webp', 'portraits/shuraim.webp', 'portraits/juhany.webp', 'portraits/hudhaify.webp', 'portraits/jibreel.webp',

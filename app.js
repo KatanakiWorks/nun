@@ -10,7 +10,7 @@ import { KEEP, readBackup } from './backup.js';
 import { barres, serie, somme, duree } from './stats.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 53; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 54; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ''; // adresse qui reçoit les signalements ; vide : « Signaler une erreur » reste caché
 
 // ---------- Outils ----------
@@ -636,7 +636,7 @@ function setRep() {
 function updateMedia() {
   if (!('mediaSession' in navigator) || !st.r) return;
   const r = RBY[st.r];
-  const art = r.photo ? { src: new URL(r.photo, location.href).href, sizes: '512x512', type: 'image/webp' } : { src: new URL('icons/icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' };
+  const art = r.photo ? { src: new URL(r.photo, location.href).href, sizes: '512x512', type: 'image/webp' } : { src: new URL('icons/nun-512.png', location.href).href, sizes: '512x512', type: 'image/png' };
   navigator.mediaSession.metadata = new MediaMetadata({ title: st.cont && !st.tm ? NAMES_LATIN[st.s - 1] : T`${NAMES_LATIN[st.s - 1]} · verset ${st.i + 1}`, artist: r.name, album: 'Nūn', artwork: [art] });
 }
 if ('mediaSession' in navigator) {
@@ -1540,7 +1540,7 @@ function profileView() {
       <div class="kbars" role="img" aria-label="${T`${khatm.size} sur 114 sourates`}">${VERSES.map((v, k) => `<i class="${khatm.has(k + 1) ? 'on' : ''}" style="height:${(12 + Math.sqrt(v) * 5.2).toFixed(0)}%"></i>`).join('')}</div>
       <small>${T`Un trait par sourate, plus haut quand elle est longue`}</small></div>
     <div class="lignes">${ligne('#/statistiques', T`Statistiques`)}${nx ? ligne('#/lire/' + nx, T`À lire ensuite`, '', `<em>${NAMES_LATIN[nx - 1]}</em>`) : ''}
-      ${khatm.size ? ligneBtn('khatm-reset', T`Recommencer une khatma`) : ''}${ligne('#/marque-pages', T`Marque-pages`, '', `<em>${marks.size}</em>`)}${ligne('#/reglages', T`Réglages`)}</div></div>`;
+      ${khatm.size ? ligneBtn('khatm-reset', T`Recommencer une khatma`) : ''}${ligne('#/marque-pages', T`Marque-pages`, '', `<em>${marks.size}</em>`)}${ligne('#/reglages', T`Réglages`)}${moyen() ? ligneBtn('inst', T`Installer Nūn`) : ''}</div></div>`;
 }
 // Statistiques : un grand chiffre, ses barres ; toucher une barre montre ce jour (ou ce mois).
 const sv = { p: 'sem', k: -1, neuf: true }; // neuf : les barres montent, sauf quand on en touche une
@@ -1634,7 +1634,7 @@ function renderDock(nav) {
 function renderPlayer() {
   const el = $('#player');
   el.hidden = !st.open;
-  if (!st.open) return;
+  if (!st.open) return invite();
   const cur = st.r ? st : last;
   if (!cur) { st.open = false; el.hidden = true; return; }
   const r = RBY[cur.r], n = VERSES[cur.s - 1];
@@ -1744,6 +1744,45 @@ function closeSheet(silent) {
   if (!$('#layer .sheet')) return;
   if (!silent && history.state?.ov === 'sheet') return history.back();
   $('#layer').innerHTML = '';
+}
+// ---------- Installer Nūn sur l'écran d'accueil ----------
+// Le panneau vient tout seul sur l'accueil, son arrêté, après une première écoute ou dès le deuxième jour, puis au plus toutes les trois semaines.
+const inst = { jour: '', jours: 0, apres: 0, fini: false, ...ls.get('nun.inst', {}) };
+if (inst.jour !== today()) { inst.jour = today(); inst.jours++; ls.set('nun.inst', inst); }
+let bip = null, instT = 0; // bip : la demande d'installation que Chrome nous confie
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); bip = e; if (inst.fini) { inst.fini = false; ls.set('nun.inst', inst); } invite(); if (route === 'profil' && !$('#layer .sheet')) render(); }); // Chrome ne le propose que si Nūn n'est pas (ou plus) installée
+window.addEventListener('appinstalled', () => { bip = null; inst.fini = true; ls.set('nun.inst', inst); closeSheet(); if (route === 'profil') render(); toast(T('Nūn est installée.')); });
+function moyen() {
+  const ua = navigator.userAgent;
+  if (window.NunAndroid || prefs.tv || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return '';
+  if (/Instagram|FBAN|FBAV|FB_IAB|musical_ly|TikTok|Bytedance|Snapchat|LinkedInApp/i.test(ua)) return 'nav';
+  if (bip) return 'direct';
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+  return /Android/.test(ua) ? 'menu' : '';
+}
+function invite() {
+  clearTimeout(instT);
+  instT = setTimeout(() => {
+    const ecoute = khatm.size || Object.values(stats.days).reduce((a, v) => a + v, 0) >= 60;
+    if (route || st.open || !A().paused || document.hidden || $('#layer .sheet') || inst.fini || Date.now() < inst.apres || !(ecoute || inst.jours > 1)) return;
+    if (['direct', 'ios', 'nav'].includes(moyen())) installSheet(); // « menu » : Nūn est peut-être déjà installée, on ne dérange pas
+  }, 2500);
+}
+function installSheet() {
+  const m = moyen(), li = (i, t, s = '') => `<li>${i}<span>${t}${s && `<small>${s}</small>`}</span></li>`;
+  if (!m) return;
+  inst.apres = Date.now() + 21 * 864e5; ls.set('nun.inst', inst);
+  const pts = svg('<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/>'), plus = svg('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>');
+  const titre = m === 'nav' ? T`Ouvre Nūn dans ton navigateur.` : T`Garde Nūn près de toi.`;
+  pushOv('sheet');
+  $('#layer').innerHTML = `<div class="scrim" data-act="close-sheet"></div><section class="sheet inst hide-sb" tabindex="-1" role="dialog" aria-modal="true" aria-label="${titre}">
+    <span class="grab" aria-hidden="true"></span><div class="rang" aria-hidden="true"><i></i><i></i><img src="icons/nun-192.png" alt=""><i></i><i></i></div><h2>${titre}</h2>
+    ${m === 'direct' ? `<p class="lead">${T`Sur ton écran d'accueil, à un geste. Gratuit, sans compte.`}</p>` : m === 'nav' ? `<p class="lead">${T`Ici, elle ne peut pas s'installer.`}</p>` : ''}
+    ${m === 'direct' ? '' : `<ol>${m === 'ios' ? li(I.share, T`Touche Partager`, T`Parfois derrière •••`) + li(plus, T`Choisis « Sur l'écran d'accueil »`) + li(I.check, T`Touche Ajouter`)
+    : m === 'nav' ? li(pts, T`Touche ••• en haut`) + li(I.full, T`Choisis « Ouvrir dans le navigateur »`) : li(pts, T`Ouvre le menu de ton navigateur`) + li(plus, T`Choisis « Ajouter à l'écran d'accueil »`)}</ol>`}
+    <button class="btn-grad big" data-act="${m === 'direct' ? 'inst-go' : m === 'nav' ? 'inst-lien' : 'inst-vu'}">${m === 'direct' ? T`Installer` : m === 'nav' ? T`Copier le lien` : T`J'ai compris`}</button>
+    <button class="btn-line" data-act="close-sheet">${m === 'nav' ? T`Continuer ici` : T`Plus tard`}</button></section>`;
+  $('#layer .sheet').focus({ preventScroll: true });
 }
 window.addEventListener('popstate', (e) => {
   const ov = e.state?.ov;
@@ -1986,6 +2025,10 @@ document.addEventListener('click', async (e) => {
     case 'word-play': if (d.src) playWord(d.src, +d.n); break;
     case 'sheet': renderSheet(); break;
     case 'close-sheet': closeSheet(); break;
+    case 'inst': installSheet(); break;
+    case 'inst-go': { const p = bip; bip = null; closeSheet(); p?.prompt(); break; } // une demande ne sert qu'une fois
+    case 'inst-lien': closeSheet(); toast(T(await copyText(appUrl()) ? 'Lien copié : tu peux le coller où tu veux.' : 'Impossible de copier ici.')); break;
+    case 'inst-vu': inst.fini = true; ls.set('nun.inst', inst); closeSheet(); break;
     case 'backup': saveBackup(); break;
     case 'backup-pick': pickBackup(); break;
     case 'restore': restoreBackup(); break;
