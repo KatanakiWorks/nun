@@ -102,6 +102,12 @@ const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 assert.equal(src('./app.js').match(/const VERSION = (\d+)/)[1], src('./sw.js').match(/nun-shell-v(\d+)/)[1], 'VERSION (app.js) et sw.js doivent être identiques');
 console.log('ok : sauvegarde et version');
 
+// Mushaf : les titres et les basmalas tombent sur les lignes laissées vides, y compris en bas de page.
+const { lignes } = await import('./mushaf.js'), mot = (k, l) => ({ verse_key: k, verse_number: +k.split(':')[1], words: [{ line_number: l, code_v1: 'x', char_type_name: 'word' }] });
+const m1 = lignes([mot('17:111', 9), mot('18:1', 12)]).L, m2 = lignes([mot('3:200', 14)]).L, m3 = lignes([mot('4:1', 2)]).L, m4 = lignes([mot('8:75', 9), mot('9:1', 11)]).L;
+assert.deepEqual([m1[10], m1[11], m2[15], m3[1], m4[10]], [18, 'bism', 4, 'bism', 9]);
+console.log('ok : lignes du Mushaf');
+
 // TV anciennes (Chrome 85) : une fois traduit, le style ne contient plus rien que leur moteur ignore.
 const { translate } = await import('./compat.js');
 const vieux = translate(src('./styles.css'));
@@ -109,5 +115,5 @@ const trop = vieux.css.match(/.{0,60}(?:color-mix|oklch|\d[dsl]v[hw]|:has\(|:is\
 assert.equal(trop, null, 'non traduit pour les TV : ' + (trop || []).slice(0, 5).join('\n'));
 assert.equal(vieux.css.split('{').length, vieux.css.split('}').length);
 assert.ok(vieux.has.length > 1);
-for (const f of ['./app.js', './backup.js', './compat.js']) assert.ok(!/Object\.hasOwn\(|\.at\(|\.findLast|structuredClone\(|\.replaceChildren\(|\.toSorted\(|^await /m.test(src(f)), 'fonction trop récente pour les TV : ' + f);
+for (const f of ['./app.js', './backup.js', './compat.js', './mushaf.js']) assert.ok(!/Object\.hasOwn\(|\.at\(|\.findLast|structuredClone\(|\.replaceChildren\(|\.toSorted\(|^await /m.test(src(f)), 'fonction trop récente pour les TV : ' + f);
 console.log('ok : style traduit pour les TV anciennes');
