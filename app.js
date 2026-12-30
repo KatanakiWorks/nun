@@ -12,7 +12,7 @@ import { barres, serie, somme, duree } from './stats.js';
 import { PAGES, page, dessine, ajuste } from './mushaf.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 58; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 59; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ['hichamabdoulkarim', 'gmail.com'].join('@'); // reçoit les messages ; vide : « Contacter » et « Signaler une erreur » restent cachés
 const COMPTEUR = 'nun-coran'; // code du compteur GoatCounter (xxx dans xxx.goatcounter.com) ; vide : rien n'est compté ni envoyé
 
@@ -48,7 +48,7 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, trente: 0, lustre: true, aid: 'suivre', compte: true, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, mus: 'veillee', mt: 0, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, trente: 0, lustre: true, aid: 'suivre', compte: true, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
@@ -167,6 +167,7 @@ function applyTheme() {
   const motif = R && route ? (t === 'jour' ? 'aid' : R.k) : ''; // la lumière de la roue sur le haut des autres pages, peinte une fois par moment
   if (motif && motif !== applyTheme.motif) { const u = coupole(applyTheme.motif = motif); document.documentElement.style.setProperty('--coupole', u ? `url(${u})` : 'none'); }
   document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.mus = prefs.mus;
   document.documentElement.classList.toggle('tv', !!prefs.tv);
   document.documentElement.style.setProperty('--ts', prefs.size / 28); // la traduction et la phonétique suivent la taille choisie
   $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070605';
@@ -307,6 +308,7 @@ function drawKaraoke() {
     $$('.mw.ici').forEach((el) => el.classList.remove('ici'));
     if ($('.mus') && !st.pre) { const t = $('.mus-tr'); if (t.scrollHeight > t.clientHeight + 4) t.scrollTo({ top: f * (t.scrollHeight - t.clientHeight), behavior: 'smooth' }); } // traduction plus longue que sa place
     if ($('.mus') && !st.pre) for (const els of kara.els) if (els[cur]?.matches('.mw')) els[cur].classList.add('ici');
+    if ($('.mus')) musVoir();
     const box = $('#player .p-scene'), el = kara.els[0]?.[cur];
     if (st.open && box?.contains(el) && box.scrollHeight > box.clientHeight + 8) box.scrollTo({ top: el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight * 0.4, behavior: 'smooth' });
   }
@@ -1565,13 +1567,14 @@ function searchRes(q) {
   return (s ? `<h2 class="lbl">${T`Sourate`}</h2><div class="tete"><button class="two" data-act="play" data-s="${s}" style="--n:${NAMES_LATIN[s - 1].length}">${NAMES_LATIN[s - 1]}<span>${T`${VERSES[s - 1]} versets`} · ${esc(RBY[r].short)}</span></button><button class="rond" data-act="play" data-s="${s}" aria-label="${T`Écouter ${NAMES_LATIN[s - 1]}, sourate ${s}`}">${I.play}</button></div>${m.length > 1 ? `<ul class="list">${surahRows(r, '', m.slice(1))}</ul>` : ''}` : '')
     + bloc(T`Récitateurs`, v.map(voix).join('')) || (needle.length < 3 ? `<p class="empty">${T`Aucune sourate ne correspond.`}</p>` : '');
 }
+const lireSeg = () => `<div class="lm" role="radiogroup" aria-label="${T`Affichage du texte`}">${[['', 'Versets'], ['livre', 'Mushaf']].map(([v, l]) => `<button role="radio" aria-checked="${(prefs.flow === 'livre') === !!v}" data-act="lire-m" data-v="${v}">${T(l)}</button>`).join('')}</div>`;
 function readView(arg, verse) {
   const n = clampSurah(+arg || (st.r ? st.s : last ? last.s : 1));
-  if (prefs.flow === 'livre') return musView(n, verse ? +verse - 1 : arg ? 0 : (st.r ? st.i : last ? last.i : 0));
+  if (prefs.flow === 'livre') return musView(n, verse ? +verse - 1 : st.r && st.s === n ? st.i : !arg && last ? last.i : 0);
   return `<div class="read-wrap">
     <div class="read-top">
       ${backBtn()}
-      <div class="mid">${NAMES_LATIN[n - 1]}</div>
+      ${lireSeg()}
       <button class="icon-btn aa" data-act="sheet" aria-label="${T`Réglages de lecture`}">Aa</button>
     </div>
     <div id="rbody" data-s="${n}" data-goto="${verse ? +verse - 1 : ''}"><p class="spin">${T`Chargement du texte…`}</p></div>
@@ -1620,10 +1623,12 @@ function fillRead() {
   });
 }
 
-// ---------- Mushaf : les pages du livre. Le livre enluminé le jour, la veillée la nuit (tout est dans le style). ----------
-const mus = { b: 1, duo: false, d: {}, lu: '', tr: '', tire: null, long: 0 }; // b : page de droite affichée · d : pages chargées · lu : dernier verset suivi
+// ---------- Mushaf : les pages du livre. Le livre enluminé ou la veillée, au choix (tout est dans le style). ----------
+const mus = { b: 1, duo: false, d: {}, lu: '', tr: '', tire: null, main: 0 }; // b : page de droite affichée · d : pages chargées · lu : dernier verset suivi
+const MT = [1, 1.25, 1.5, 1.85, 2.3]; // tailles du texte : la page entière, puis de plus en plus grand
 const musView = (s, i) => `<div class="mus" data-s="${s}" data-i="${i}">
-    <div class="read-top">${backBtn()}<button class="mid" data-act="mus-voix" disabled></button><button class="icon-btn aa" data-act="sheet" aria-label="${T`Réglages de lecture`}">Aa</button></div>
+    <div class="read-top">${backBtn()}${lireSeg()}<button class="icon-btn aa" data-act="sheet" aria-label="${T`Réglages de lecture`}">Aa</button></div>
+    <div class="mus-b"><button class="mta" data-act="mus-t" data-v="-1" aria-label="${T`Réduire le texte`}" ${prefs.mt ? '' : 'disabled'}>A−</button><button class="mid" data-act="mus-voix" disabled></button><button class="mta" data-act="mus-t" data-v="1" aria-label="${T`Agrandir le texte`}" ${prefs.mt < MT.length - 1 ? '' : 'disabled'}>A+</button></div>
     <div class="mus-z"></div>
     <button class="icon-btn mfl g" data-act="mus-page" data-v="1" aria-label="${T`Page suivante`}">${I.back}</button><button class="icon-btn mfl d" data-act="mus-page" data-v="-1" aria-label="${T`Page précédente`}">${I.fwd}</button>
     <p class="mus-tr" tabindex="0" aria-label="${T`Traduction`}"></p></div>`;
@@ -1649,7 +1654,7 @@ function musTaille(p) {
   const duo = z.clientWidth > z.clientHeight * 1.2 && z.clientHeight >= 480;
   if (duo !== mus.duo) { p = p || mus.b; mus.duo = duo; z.innerHTML = ''; }
   z.style.setProperty('--zh', z.clientHeight + 'px'); z.classList.toggle('duo', duo); z.classList.toggle('large', !duo && z.clientHeight < 480);
-  if (p) musVa(musBase(p)); else $$('.mpg', z).forEach(ajuste);
+  if (p) musVa(musBase(p)); else $$('.mpg', z).forEach((e) => ajuste(e, MT[prefs.mt])); musVoir();
 }
 function musVa(b, main) {
   const z = $('.mus-z'), pas = mus.duo ? 2 : 1;
@@ -1668,20 +1673,35 @@ function musVa(b, main) {
 async function musPage(p) {
   const el = () => $(`.mpg[data-p="${p}"]`);
   try {
-    const { d, html } = await dessine(p, (s, i, t) => esc(`${NAMES_LATIN[s - 1]} ${i + 1}. ${t}`));
+    const { d, html } = await dessine(p, (s, i, t) => esc(`${NAMES_LATIN[s - 1]} ${i + 1}. ${t}`), prefs.mt > 0);
     mus.d[p] = d;
     const e = el(); if (!e) return;
-    e.innerHTML = html; ajuste(e);
-    if (musPages().includes(p)) { musTitre(); musSync(); }
+    e.innerHTML = html; ajuste(e, MT[prefs.mt]);
+    if (musPages().includes(p)) { musTitre(); musSync(); musVoir(); }
   } catch { const e = el(); if (e) e.innerHTML = `<p class="empty">${T`Cette page demande une connexion. Une page ouverte reste lisible sans internet pendant une semaine.`}</p><button class="btn-line mre" data-act="mus-re">${T`Réessayer`}</button>`; }
 }
-// En haut : la sourate et la page, ou le chemin du retour quand la voix est sur une autre page. L'adresse suit la page, pour la retrouver.
+// Page plus haute que l'écran : le mot récité (ou le verset demandé) reste visible, sauf si le doigt vient de la faire défiler.
+function musVoir() {
+  const o = $('.mus')?.dataset; if (!o || Date.now() - mus.main < 4000) return;
+  const el = $('.msp:not(.cote) .mw.ici') || $('.msp:not(.cote) .mr.on') || $(`.msp:not(.cote) .mr[data-v="${o.s}:${o.i}"]`), x = el?.closest('.mx');
+  if (!x || x.scrollHeight < x.clientHeight + 4) return;
+  const a = x.getBoundingClientRect(), r = el.getBoundingClientRect(), z = prefs.tv ? 1.25 : 1;
+  if (r.top < a.top + 10 || r.top + Math.min(r.height, 60) > a.bottom - 10) x.scrollTo({ top: +o.i === 0 && +o.s && !el.matches('.mw') && !st.r ? Math.max(0, x.scrollTop + (r.top - a.top) / z - 190) : x.scrollTop + (r.top - a.top) / z - x.clientHeight * .25, behavior: 'smooth' });
+}
+document.addEventListener('wheel', (e) => { if (e.target.closest?.('.mx')) mus.main = Date.now(); }, { passive: true });
+function musGrand(v) {
+  prefs.mt = Math.max(0, Math.min(MT.length - 1, v)); savePrefs(); mus.main = 0;
+  $$('.mta').forEach((b) => { b.disabled = +b.dataset.v < 0 ? !prefs.mt : prefs.mt >= MT.length - 1; });
+  $('.mus-z').innerHTML = ''; musVa(mus.b);
+}
+// En haut : la sourate et la page. Sans récitation, un toucher la lance d'ici ; si la voix est sur une autre page, il y ramène. L'adresse suit la page, pour la retrouver.
 function musTitre(main) {
   const t = $('.mus .mid'), l = musPages(), d = mus.d[l[0]]; if (!t) return;
   const loin = st.r && prefs.follow && !st.pre && mus.lu && !l.some((p) => mus.d[p]?.v[`${st.s}:${st.i}`]);
   const [s, i] = d ? Object.keys(d.v)[0].split(':').map(Number) : [0, 0], o = $('.mus').dataset, vu = !main && d && l.some((p) => mus.d[p]?.v[`${o.s}:${o.i}`]) ? +o.s : s;
-  t.disabled = !loin;
-  t.textContent = loin ? T`Revenir à la voix` : (vu ? NAMES_LATIN[vu - 1] + ' · ' : '') + (l.length > 1 ? T`pages ${l[0]} et ${l[1]}` : T`page ${l[0]}`);
+  t.disabled = !!st.r && !loin; t.classList.toggle('va', !st.r);
+  const nom = loin ? T`Revenir à la voix` : (vu ? NAMES_LATIN[vu - 1] + ' · ' : '') + (l.length > 1 ? T`pages ${l[0]} et ${l[1]}` : T`page ${l[0]}`);
+  t.innerHTML = (st.r ? '' : I.play) + esc(nom); t.setAttribute('aria-label', st.r ? nom : T`Écouter d'ici` + ' · ' + nom);
   if (main || mus.adr) { mus.adr = !d; if (d) { Object.assign($('.mus').dataset, { s, i }); history.replaceState(history.state, '', `#/lire/${s}/${i + 1}`); } }
 }
 // Le verset récité s'éclaire ; la page tourne avec la voix, sauf si le lecteur est parti lire ailleurs.
@@ -1699,41 +1719,36 @@ function musSync() {
   }
   $$('.mr', el).forEach((b) => b.classList.toggle('on', b.dataset.v === k));
   $$('.me', el).forEach((e) => e.classList.toggle('mq', marks.has(e.parentNode.dataset.v)));
-  const vu = !!k && ici(k), tr = $('.mus-tr'), c = vu && prefs.tr ? k + lang()[0] : '';
+  const vu = !!k && ici(k), tr = $('.mus-tr'), c = vu && (prefs.tr || prefs.ph) ? k + lang()[0] + prefs.tr + prefs.ph : '';
   el.classList.toggle('suit', vu); el.classList.toggle('sens', !!c);
-  if (mus.tr !== c || !tr.textContent) { mus.tr = c; if (c) getSurah(st.s).then((v) => { if (mus.tr === c && tr.isConnected) { tr.textContent = v[st.i].fr; tr.lang = lang()[0].slice(0, 2); tr.scrollTop = 0; } }).catch(() => {}); }
+  if (mus.tr !== c || !tr.textContent) { mus.tr = c; if (c) getSurah(st.s).then((v) => { if (mus.tr === c && tr.isConnected) { tr.innerHTML = (prefs.ph && v[st.i].ph ? `<span class="ph">${esc(v[st.i].ph)}</span>` : '') + (prefs.tr ? esc(v[st.i].fr) : ''); tr.lang = lang()[0].slice(0, 2); tr.scrollTop = 0; } }).catch(() => {}); }
   musTitre();
   const on = vu && $('.msp:not(.cote) .mr.on', el);
   if (on) { const a = el.getBoundingClientRect(), r = on.getBoundingClientRect(), z = prefs.tv ? 1.25 : 1; el.style.setProperty('--lx', (r.left + r.width / 2 - a.left) / z + 'px'); el.style.setProperty('--ly', (r.bottom - a.top) / z + 'px'); } // la lumière se pose sur le verset
   if (vu && prefs.aid) startKaraoke(); else $$('.mw.ici', el).forEach((e) => e.classList.remove('ici'));
 }
 const musTourne = (dir) => musVa(mus.b + dir * (mus.duo ? 2 : 1), true); // 1 : page suivante, à gauche
-// Glisser suit le doigt : vers la droite pour avancer, comme on tourne un livre arabe. Appui long (ou clic droit) sur un verset : ses actions.
-let musT = 0;
+// Glisser suit le doigt : vers la droite pour avancer, comme on tourne un livre arabe.
 document.addEventListener('touchstart', (e) => {
-  const t = e.touches[0], z = e.target.closest?.('.mus-z'), r = e.target.closest?.('.mr');
-  clearTimeout(musT); mus.garde = false; mus.tire = z && e.touches.length === 1 && t.clientX >= 24 ? { z, x: t.clientX, y: t.clientY, dx: 0, at: Date.now() } : null;
-  if (r && mus.tire) musT = setTimeout(() => { if (mus.tire && !mus.tire.on) { mus.tire = null; mus.garde = true; musActions(r); } }, 480);
+  const t = e.touches[0], z = e.target.closest?.('.mus-z');
+  mus.tire = z && e.touches.length === 1 && t.clientX >= 24 ? { z, x: t.clientX, y: t.clientY, dx: 0, at: Date.now() } : null;
 }, { passive: true });
 document.addEventListener('touchmove', (e) => {
   const m = mus.tire; if (!m) return;
   const t = e.touches[0], dx = t.clientX - m.x, dy = t.clientY - m.y;
-  if (Math.abs(dx) + Math.abs(dy) > 10) clearTimeout(musT);
-  if (!m.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { mus.tire = null; return; } if (Math.abs(dx) < 10) return; m.on = true; m.z.classList.add('tire'); }
+  if (!m.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { mus.tire = null; mus.main = Date.now(); return; } if (Math.abs(dx) < 10) return; m.on = true; m.z.classList.add('tire'); }
   const pas = mus.duo ? 2 : 1, b = mus.b + (dx > 0 ? pas : -pas);
   m.dx = b < 1 || b > PAGES ? dx / 4 : dx; // première et dernière page : ça résiste
   m.z.style.setProperty('--dx', m.dx + 'px');
 }, { passive: true });
 const musLache = () => {
-  clearTimeout(musT);
   const m = mus.tire; mus.tire = null;
   if (!m?.on) return;
   m.z.classList.remove('tire'); m.z.style.setProperty('--dx', '0px');
   if (Math.abs(m.dx) > m.z.clientWidth * .28 || (Math.abs(m.dx) > 40 && Date.now() - m.at < 350)) musTourne(m.dx > 0 ? 1 : -1);
 };
-document.addEventListener('touchend', (e) => { if (mus.garde) { mus.garde = false; e.preventDefault(); } musLache(); }, { passive: false }); // sinon le doigt qui se lève touche un bouton de la feuille document.addEventListener('touchcancel', musLache, { passive: true });
-document.addEventListener('contextmenu', (e) => { const r = e.target.closest?.('.mr'); if (!r) return; e.preventDefault(); clearTimeout(musT); if (Date.now() - mus.long > 700) musActions(r); });
-function musActions(r) { mus.long = Date.now(); if (navigator.vibrate) navigator.vibrate(12); renderVerseSheet(+r.dataset.s, +r.dataset.i); }
+document.addEventListener('touchend', musLache, { passive: true });
+document.addEventListener('touchcancel', musLache, { passive: true });
 
 // Dans Lire, seul le verset récité est découpé en mots : le reste du texte garde sa forme.
 function liveVerse(box) {
@@ -1969,12 +1984,15 @@ function renderSheet() {
       <span class="grab" aria-hidden="true"></span>
       <div class="top"><h2>${T`Lecture`}</h2><button class="btn-grad" data-act="close-sheet">${T`Terminé`}</button></div>
       <p class="lbl">${T`Affichage du texte`}</p><div class="seg" role="radiogroup" aria-label="${T`Affichage du texte`}">${[[false, 'Verset par verset'], [true, 'Texte continu'], ['livre', 'Mushaf']].map(([v, l]) => `<button role="radio" aria-checked="${prefs.flow === v}" data-act="set" data-k="flow" data-v="${v}">${T(l)}</button>`).join('')}</div>
-      ${prefs.flow === 'livre' ? `<p class="hint">${T`Les vraies pages du Mushaf de Médine. Glisse pour tourner la page. Touche un verset pour l'écouter, garde le doigt dessus pour le copier ou le marquer.`}</p>` : `${aidSeg()}
+      ${prefs.flow === 'livre' ? `<p class="lbl">${T`Style de la page`}</p><div class="seg" role="radiogroup" aria-label="${T`Style de la page`}">${[['livre', 'Le livre'], ['veillee', 'La veillée']].map(([v, l]) => `<button role="radio" aria-checked="${prefs.mus === v}" data-act="set" data-k="mus" data-v="${v}">${T(l)}</button>`).join('')}</div>
+      <p class="lbl">${T`Taille du texte`}</p><div class="opts" role="radiogroup" aria-label="${T`Taille du texte`}">${MT.map((_, k) => opt('mt', k, `<span class="ar" style="font-size:${16 + k * 6}px">ع</span>`, T`Taille ${k + 1}`)).join('')}</div>
+      <p class="hint">${T`Les vraies pages du Mushaf de Médine. Glisse pour tourner la page. Touche un verset pour l'écouter, le copier, le partager ou le marquer.`}</p>` : `
       <p class="lbl">${T`Taille du texte`}</p><div class="opts" role="radiogroup" aria-label="${T`Taille du texte`}">${SIZES.map((v, k) => opt('size', v, `<span class="ar" style="font-size:${14 + k * 5}px">ع</span>`, T`Taille ${k + 1}`)).join('')}</div>
       <p class="lbl">${T`Écriture arabe`}</p><div class="opts" role="radiogroup" aria-label="${T`Écriture arabe`}">${FONTS.map(([f, l], k) => opt('font', k, `<span class="ar" style="font-family:${f}">بِسْمِ</span>${l}`, l)).join('')}</div>
       <p class="lbl">${T`Interligne`}</p><div class="seg" style="margin:0" role="radiogroup" aria-label="${T`Interligne`}">${SPACING.map(([l], k) => `<button role="radio" aria-checked="${prefs.spacing === k}" data-act="set" data-k="spacing" data-v="${k}">${T(l)}</button>`).join('')}</div>`}
+      ${aidSeg()}
       <div style="margin-top:10px">
-        ${prefs.flow === 'livre' ? '' : sw('tajwid', T`Tajwid en couleur`, T`Les règles de récitation colorées, avec la légende`) + sw('ph', T`Phonétique`, T`La prononciation en lettres latines sous l’arabe`)}
+        ${sw('tajwid', T`Tajwid en couleur`, prefs.flow === 'livre' ? T`Les couleurs apparaissent quand tu touches un verset` : T`Les règles de récitation colorées, avec la légende`)}${sw('ph', T`Phonétique`, prefs.flow === 'livre' ? T`La prononciation du verset récité, sous la page` : T`La prononciation en lettres latines sous l’arabe`)}
         ${sw('tr', T`Traduction`, prefs.flow === 'livre' ? T`Le sens du verset récité, sous la page` : T`Le sens du verset sous le texte`)}
         ${sw('follow', T`Suivre la récitation`, T`Le verset récité est mis en avant`)}
       </div>
@@ -2216,9 +2234,10 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'verse': renderVerseSheet(s, i); break;
-    case 'mus': if (Date.now() - mus.long < 700) break; if (st.r && st.s === s && st.i === i && !st.pre) toggle(); else play(voice(), s, i); break;
+    case 'mus-t': musGrand(prefs.mt + +d.v); break;
+    case 'lire-m': if (d.v) mus.avant = prefs.flow; setPref('flow', d.v || (mus.avant === true)); $(`.lm [data-v="${d.v}"]`)?.focus({ preventScroll: true }); break;
     case 'mus-page': musTourne(+d.v); break;
-    case 'mus-voix': { const p = musOu(mus.lu); if (p) musVa(musBase(p), true); break; }
+    case 'mus-voix': { if (!st.r) { const o = $('.mus').dataset; play(voice(), +o.s, +o.i); break; } const p = musOu(mus.lu); if (p) musVa(musBase(p), true); break; }
     case 'mus-re': render(); break;
     case 'copy-verse': {
       const a = (await getSurah(s))[i];
@@ -2340,6 +2359,8 @@ function setPref(k, v) {
   prefs[k] = v;
   savePrefs();
   if (prayerStale()) refreshPrayer();
+  if (k === 'mus') applyTheme();
+  if (k === 'mt' && $('.mus')) { musGrand(v); return renderSheet(); }
   if ($('#layer .sheet')) { if (k === 'flow') render(); renderSheet(); if (k !== 'flow') fillRead(); } else render();
 }
 
@@ -2384,6 +2405,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); return stepDs(e.key === 'ArrowRight' ? 1 : -1); }
     if (e.key === 'Escape') return history.back();
   }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.mr')) { e.preventDefault(); return e.target.click(); }
   if ($('.mus') && !prefs.tv && !st.open && !$('#layer .sheet') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return musTourne(e.key === 'ArrowLeft' ? 1 : -1); }
   if (!prefs.tv && !st.open && e.key.startsWith('Arrow') && !e.target.matches?.('input, select, textarea')) { // l'ordinateur se conduit aussi aux flèches
     if ($('#pel') && !$('#layer .sheet') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return homePas(e.key === 'ArrowRight' ? 1 : -1); }

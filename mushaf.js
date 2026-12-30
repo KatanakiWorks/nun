@@ -45,34 +45,43 @@ export function police(p) {
 const cartouche = (w, h) => `<svg class="mcar" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="M2 ${h / 2}Q12 ${h / 2} 18 ${h * .27}Q22 2 36 2H${w - 36}Q${w - 22} 2 ${w - 18} ${h * .27}Q${w - 12} ${h / 2} ${w - 2} ${h / 2}Q${w - 12} ${h / 2} ${w - 18} ${h * .73}Q${w - 22} ${h - 2} ${w - 36} ${h - 2}H36Q22 ${h - 2} 18 ${h * .73}Q12 ${h / 2} 2 ${h / 2}Z"/></svg>`;
 const sourate = (s) => 'سورة ' + NAMES_AR[s - 1];
 // nom(s, i, texte) : ce que dit le lecteur d'écran pour un verset (dans la langue de l'app).
-export async function dessine(p, nom) {
+// grand : le texte ne suit plus les lignes du livre, il passe à la ligne et la page défile.
+export async function dessine(p, nom, grand) {
   const [d, une] = await Promise.all([page(p), page(1), police(p), police(1)]), vus = new Set(), dit = {};
   d.L.forEach((l) => Array.isArray(l) && l.forEach((w) => { if (!w.fin) dit[w.k] = (dit[w.k] ? dit[w.k] + ' ' : '') + w.t; }));
   const bism = une.L[2].filter((w) => !w.fin).map((w) => w.g).join(''), s0 = +Object.keys(d.v)[0].split(':')[0];
   const n = Math.max(d.L.length - 1, p < 3 ? 8 : 15);
-  let h = '';
+  let h = '', gr = null;
+  const mots = (l) => l.map((w, i) => (grand && i ? (w.fin ? '\u00a0' : ' ') : '') + (w.fin ? `<i class="me">${w.g}</i>` : `<i class="mw" data-n="${w.n}">${w.g}</i>`)).join('');
+  const verset = (k, l, neuf) => { const [s, v] = k.split(':'); return `<span class="mr" role="button" data-act="verse" data-v="${k}" data-s="${s}" data-i="${v}" ${neuf ? `tabindex="0" lang="ar" aria-label="${nom(+s, +v, dit[k])}"` : 'aria-hidden="true"'}>${mots(l)}</span>`; };
+  const pose = () => { if (gr) h += `<p class="mg" style="font-family:mus${p}">${[...gr].map(([k, l]) => verset(k, l, true)).join(' ')}</p>`; gr = null; };
   for (let i = 1; i <= n; i++) {
     const l = d.L[i];
+    if (grand && Array.isArray(l)) { gr = gr || new Map(); for (const w of l) gr.set(w.k, [...(gr.get(w.k) || []), w]); continue; }
+    pose();
     if (l === 'bism') h += `<div class="ml"><span class="mbi" style="font-family:mus1" aria-hidden="true">${bism}</span></div>`;
     else if (typeof l === 'number') h += `<div class="ml"><h2 class="msu" lang="ar">${cartouche(214, 40)}<span>${sourate(l)}</span></h2></div>`;
     else if (l) {
       const runs = [];
       for (const w of l) { if (!runs.length || runs[runs.length - 1][0].k !== w.k) runs.push([]); runs[runs.length - 1].push(w); }
       h += `<div class="ml"><span class="mt" style="font-family:mus${p}">${runs.map((r) => {
-        const k = r[0].k, [s, v] = k.split(':'), neuf = !vus.has(k); vus.add(k);
-        return `<button class="mr" data-act="mus" data-v="${k}" data-s="${s}" data-i="${v}" ${neuf ? `lang="ar" aria-label="${nom(+s, +v, dit[k])}"` : 'tabindex="-1" aria-hidden="true"'}>${r.map((w) => (w.fin ? `<i class="me">${w.g}</i>` : `<i class="mw" data-n="${w.n}">${w.g}</i>`)).join('')}</button>`;
+        const k = r[0].k, neuf = !vus.has(k); vus.add(k);
+        return verset(k, r, neuf);
       }).join('')}</span></div>`;
     } else h += '<div class="ml"></div>';
   }
+  pose();
   return { d, html: `<div class="mb"><span class="mca">${cartouche(214, 40)}<b lang="ar">${p % 2 ? 'الجزء ' + chiffres(d.juz) : sourate(s0)}</b></span></div><div class="mx" style="--n:${n}">${h}</div><div class="mb bas"><span class="mca">${cartouche(96, 32)}<b>${chiffres(p)}</b></span></div>` };
 }
 // Donne au texte la plus grande taille qui tient, et finit chaque ligne pleine au bord, comme dans le livre.
-export function ajuste(pg) {
+// t : agrandissement (1 : la page entière). Le texte ne rétrécit jamais sous une taille lisible : la page défile plutôt.
+export function ajuste(pg, t0 = 1) {
   const x = pg.querySelector('.mx'); if (!x || !x.clientHeight) return;
   const cs = getComputedStyle(x), W = x.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), n = +x.style.getPropertyValue('--n'), t = [...x.querySelectorAll('.mt')];
+  if (x.querySelector('.mg')) { const f = Math.min(W / 14.2, 30) * t0; x.style.fontSize = f + 'px'; x.style.setProperty('--lh', f * 1.9 + 'px'); return; }
   const libre = pg.classList.contains('libre'), H = (x.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / n;
   if (!t[0]._em) { x.style.fontSize = '100px'; t.forEach((e) => { e.style.letterSpacing = ''; e._em = e.offsetWidth / 100; e._c = e.textContent.length; }); }
-  const em = Math.max(...t.map((e) => e._em)), f = Math.min(W / em, libre || n < 15 ? 1e3 : H / 1.62, n < 15 ? H / 1.7 : 1e3), h = libre ? f * 1.95 : H;
+  const em = Math.max(...t.map((e) => e._em)), f = Math.min(W / em, Math.max(libre ? 1e3 : H / (n < 15 ? 1.7 : 1.62), 26)), h = libre ? f * 1.95 : Math.max(H, f * 1.6);
   x.style.fontSize = f + 'px'; x.style.setProperty('--lh', h + 'px');
   t.forEach((e) => { e.style.letterSpacing = n === 15 && e._em > em * .86 ? ((em - e._em) * f) / e._c + 'px' : ''; });
 }

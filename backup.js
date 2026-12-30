@@ -13,6 +13,7 @@ const RULES = {
     if (!Object.prototype.hasOwnProperty.call(k.defaults, n)) return false;
     if (n === 'followed') return Array.isArray(v) && v.every((r) => k.reciters.has(r));
     if (n === 'tune') return Object.entries(obj(v)).every(([p, m]) => word(p) && int(m, -120, 120)) && obj(v) === v;
+    if (n === 'flow') return typeof v === 'boolean' || v === 'livre';
     if (n === 'method') return word(v) || int(v, 0, 99);
     return typeof v === typeof k.defaults[n] && (typeof v !== 'string' || word(v)) && (typeof v !== 'number' || Number.isFinite(v));
   })),
