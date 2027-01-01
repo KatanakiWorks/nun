@@ -10,9 +10,10 @@ import { KEEP, readBackup } from './backup.js';
 import { lustre, viser, place, coupole } from './lustre.js';
 import { barres, serie, somme, duree } from './stats.js';
 import { PAGES, page, dessine, ajuste } from './mushaf.js';
+import { phonetique } from './phonetique.js';
 
 if (!CSS.supports('color', 'color-mix(in oklab, red, red)')) import('./compat.js').then((m) => m.start()).catch(() => {}); // TV d'avant 2023
-const VERSION = 59; // la même que dans sw.js (vérifié par selfcheck)
+const VERSION = 60; // la même que dans sw.js (vérifié par selfcheck)
 const MAIL = ['hichamabdoulkarim', 'gmail.com'].join('@'); // reçoit les messages ; vide : « Contacter » et « Signaler une erreur » restent cachés
 const COMPTEUR = 'nun-coran'; // code du compteur GoatCounter (xxx dans xxx.goatcounter.com) ; vide : rien n'est compté ni envoyé
 
@@ -37,7 +38,9 @@ const LANGS = [
   ['sq.ahmeti', 'Shqip · Sherif Ahmeti', 'Me emrin e All-llahut, Mëshiruesit, Mëshirëbërësit!'],
   ['ru.kuliev', 'Русский · Эльмир Кулиев', 'Во имя Аллаха, Милостивого, Милосердного!']
 ];
-const BISM_PH = 'Bismillaahir Rahmaanir Raheem';
+// Phonétique : précise (ā ḥ ʿ, tirée de l'arabe) ou simple (celle d'alquran.cloud, à l'anglaise).
+const phon = (a) => (prefs.phs === 'simple' ? a.ph : (a.pp = a.pp || phonetique(a.ar)));
+const BISM_PH = () => (prefs.phs === 'simple' ? 'Bismillaahir Rahmaanir Raheem' : 'bismillāhir-raḥmānir-raḥīm');
 const hasBism = (s) => s !== 1 && s !== 9;
 const today = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ à l'heure locale (pas UTC)
 
@@ -48,7 +51,7 @@ const ls = {
 
 // ---------- Préférences et données locales (rien n'est envoyé) ----------
 const UI0 = (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en';
-const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, flow: false, mus: 'veillee', mt: 0, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, trente: 0, lustre: true, aid: 'suivre', compte: true, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
+const DEFAULTS = { ui: UI0, theme: 'auto', size: 28, font: 0, spacing: 1, tr: true, follow: true, chain: true, phs: 'precise', flow: false, mus: 'veillee', mt: 0, tv: /SmartTV|Tizen|Web0S|webOS|BRAVIA|Android TV|GoogleTV|AFT[A-Z]|CrKey|HbbTV|Roku|Viera|NetCast/i.test(navigator.userAgent), method: 'auto', asr: 0, tune: {}, tl: UI0 === 'en' ? 'en.sahih' : 'fr.hamidullah', ph: false, tajwid: false, ramadan: 0, trente: 0, lustre: true, aid: 'suivre', compte: true, rate: 1, whole: true, followed: ['alafasy', 'husary', 'muaiqly', 'minshawi'] };
 const prefs = { ...DEFAULTS, ...ls.get('nun.prefs', {}) };
 const lang = () => LANGS.find(([id]) => id === prefs.tl) || LANGS[0];
 // Langue de l'interface (français ou anglais). T traduit un gabarit étiqueté ou un texte : la clé est le texte français, {} pour chaque valeur.
@@ -1600,14 +1603,14 @@ function fillRead() {
       ${prefs.tajwid ? `<p class="tj-legend">${TJ_LEGEND.map(([c, l]) => `<span><i class="tj-${c}">●</i>${T(l)}</span>`).join('')}</p>` : ''}`;
     if (prefs.flow) {
       box.innerHTML = `${head}<p class="flow" lang="ar" dir="rtl" style="${style}">${v.map((a, i) => `<button class="fv ${i === cur ? 'on' : ''}" data-i="${i}" data-act="verse" data-s="${n}" aria-label="${T`Verset ${i + 1}`}"><span class="arv">${arHtml(a)}</span><span class="fn" aria-hidden="true">${i + 1}</span></button>`).join(' ')}</p>
-        ${prefs.ph ? `<p class="flow-fr flow-ph">${v.map((a, i) => `<span><b>${i + 1}</b> ${esc(a.ph)}</span>`).join(' ')}</p>` : ''}
+        ${prefs.ph ? `<p class="flow-fr flow-ph">${v.map((a, i) => `<span><b>${i + 1}</b> ${esc(phon(a))}</span>`).join(' ')}</p>` : ''}
         ${prefs.tr ? `<p class="flow-fr">${v.map((a, i) => `<span><b>${i + 1}</b> ${esc(a.fr)}</span>`).join(' ')}</p>` : ''}`;
     } else {
       box.innerHTML = `${head}<ol class="vlist ${cur >= 0 ? 'follow' : ''}">${v.map((a, i) => `<li class="${i === cur ? 'on' : ''}" data-i="${i}">
           <div class="vhead"><button data-act="playv" data-s="${n}" data-i="${i}" aria-label="${T`Écouter à partir du verset ${i + 1}`}">${String(i + 1).padStart(2, '0')}</button>${marks.has(n + ':' + i) ? `<span class="vmark" aria-label="${T`Verset marqué`}">${I.marked}</span>` : ''}</div>
           <button class="vtext" data-act="verse" data-s="${n}" data-i="${i}" aria-label="${T`Actions pour le verset ${i + 1}`}">
             <span class="arv" lang="ar" dir="rtl" style="${style}">${arHtml(a)}</span>
-            ${prefs.ph ? `<span class="ph">${esc(a.ph)}</span>` : ''}
+            ${prefs.ph ? `<span class="ph">${esc(phon(a))}</span>` : ''}
             ${prefs.tr ? `<span class="fr">${esc(a.fr)}</span>` : ''}
           </button></li>`).join('')}</ol>`;
     }
@@ -1719,9 +1722,9 @@ function musSync() {
   }
   $$('.mr', el).forEach((b) => b.classList.toggle('on', b.dataset.v === k));
   $$('.me', el).forEach((e) => e.classList.toggle('mq', marks.has(e.parentNode.dataset.v)));
-  const vu = !!k && ici(k), tr = $('.mus-tr'), c = vu && (prefs.tr || prefs.ph) ? k + lang()[0] + prefs.tr + prefs.ph : '';
+  const vu = !!k && ici(k), tr = $('.mus-tr'), c = vu && (prefs.tr || prefs.ph) ? k + lang()[0] + prefs.tr + prefs.ph + prefs.phs : '';
   el.classList.toggle('suit', vu); el.classList.toggle('sens', !!c);
-  if (mus.tr !== c || !tr.textContent) { mus.tr = c; if (c) getSurah(st.s).then((v) => { if (mus.tr === c && tr.isConnected) { tr.innerHTML = (prefs.ph && v[st.i].ph ? `<span class="ph">${esc(v[st.i].ph)}</span>` : '') + (prefs.tr ? esc(v[st.i].fr) : ''); tr.lang = lang()[0].slice(0, 2); tr.scrollTop = 0; } }).catch(() => {}); }
+  if (mus.tr !== c || !tr.textContent) { mus.tr = c; if (c) getSurah(st.s).then((v) => { if (mus.tr === c && tr.isConnected) { tr.innerHTML = (prefs.ph ? `<span class="ph">${esc(phon(v[st.i]))}</span>` : '') + (prefs.tr ? esc(v[st.i].fr) : ''); tr.lang = lang()[0].slice(0, 2); tr.scrollTop = 0; } }).catch(() => {}); }
   musTitre();
   const on = vu && $('.msp:not(.cote) .mr.on', el);
   if (on) { const a = el.getBoundingClientRect(), r = on.getBoundingClientRect(), z = prefs.tv ? 1.25 : 1; el.style.setProperty('--lx', (r.left + r.width / 2 - a.left) / z + 'px'); el.style.setProperty('--ly', (r.bottom - a.top) / z + 'px'); } // la lumière se pose sur le verset
@@ -1890,7 +1893,7 @@ function settingsView(sub) {
     <div class="lignes"><button class="ligne" data-act="clear-dl"><span><b>${T`Sourates hors-ligne`}</b><small id="storage">${T`${downloaded.size} sourate(s) téléchargée(s)`}</small></span><em>${T`Vider`}</em></button>
       ${ligneBtn('backup', T`Sauvegarder`, T`Favoris, khatma et réglages, dans un petit fichier`)}${ligneBtn('backup-pick', T`Restaurer`, T`Depuis un fichier de sauvegarde`)}</div>
     <div class="lignes">${ligneBtn('share-app', T`Envoyer l'app à un proche`)}${MAIL && !prefs.tv ? ligne('#/contacter', T`Contacter`, T`Une question, une idée, un merci`) + ligne('#/signaler', T`Signaler une erreur`, T`Un texte, un son ou un problème`) : ''}${ligne('#/confidentialite', T`Confidentialité`, T`Ce que Nūn garde et ce qui sort`)}</div>
-    <p class="credits">${T`Nūn est gratuit, sans publicité et sans compte.`}<br>${T`Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique via alquran.cloud. Audio : everyayah.com, mp3quran.net, Internet Archive et naatify.com (Be Heaven).`}<br>${T`Mushaf : pages et mots de Quran Foundation (quran.com), écriture du Complexe du Roi Fahd pour l'impression du Coran, à Médine.`}</p>
+    <p class="credits">${T`Nūn est gratuit, sans publicité et sans compte.`}<br>${T`Texte : Tanzil (écriture uthmani et tajwid), traductions et phonétique simple via alquran.cloud, phonétique précise par Nūn. Audio : everyayah.com, mp3quran.net, Internet Archive et naatify.com (Be Heaven).`}<br>${T`Mushaf : pages et mots de Quran Foundation (quran.com), écriture du Complexe du Roi Fahd pour l'impression du Coran, à Médine.`}</p>
     <details class="credits"><summary>${T`Crédits des photos`}</summary>${T`(Wikimedia Commons, fond retiré, lumière unifiée) :`}<br>${CREDITS.filter(([who]) => RECITERS.some((r) => r.photo && r.short === who)).map(([who, src]) => `${esc(who)} : ${esc(credit(src))}`).join('<br>')}</details>`;
 }
 
@@ -1942,7 +1945,7 @@ function renderPlayer() {
   const noSync = st.r && st.cont && !st.tm; // enregistrement continu sans horaires de versets
   const ar = pre ? esc(BISM) : v ? (prefs.aid && st.r ? wordsHtml(v, cur.s, cur.i) : arHtml(v)) : '…';
   const fr = pre ? lang()[2] : v ? v.fr : '';
-  const ph = pre ? BISM_PH : v ? v.ph : '';
+  const ph = !prefs.ph ? '' : pre ? BISM_PH() : v ? phon(v) : '';
   const paused = !st.r || A().paused;
   el.classList.toggle('paused', paused);
   el.classList.toggle('zen', !!st.zen || !!prefs.tv);
@@ -1992,7 +1995,7 @@ function renderSheet() {
       <p class="lbl">${T`Interligne`}</p><div class="seg" style="margin:0" role="radiogroup" aria-label="${T`Interligne`}">${SPACING.map(([l], k) => `<button role="radio" aria-checked="${prefs.spacing === k}" data-act="set" data-k="spacing" data-v="${k}">${T(l)}</button>`).join('')}</div>`}
       ${aidSeg()}
       <div style="margin-top:10px">
-        ${sw('tajwid', T`Tajwid en couleur`, prefs.flow === 'livre' ? T`Les couleurs apparaissent quand tu touches un verset` : T`Les règles de récitation colorées, avec la légende`)}${sw('ph', T`Phonétique`, prefs.flow === 'livre' ? T`La prononciation du verset récité, sous la page` : T`La prononciation en lettres latines sous l’arabe`)}
+        ${sw('tajwid', T`Tajwid en couleur`, prefs.flow === 'livre' ? T`Les couleurs apparaissent quand tu touches un verset` : T`Les règles de récitation colorées, avec la légende`)}${sw('ph', T`Phonétique`, prefs.flow === 'livre' ? T`La prononciation du verset récité, sous la page` : T`La prononciation en lettres latines sous l’arabe`)}${prefs.ph ? `<div class="seg" role="radiogroup" aria-label="${T`Phonétique`}">${[['precise', T`Précise`, 'raḥīm'], ['simple', T`Simple`, 'raheem']].map(([v, l, x]) => `<button role="radio" aria-checked="${prefs.phs === v}" data-act="set" data-k="phs" data-v="${v}">${l} · ${x}</button>`).join('')}</div>${prefs.phs === 'simple' ? '' : `<p class="hint">${T`ā, ī, ū : voyelle longue. Un point dessous (ḥ, ṣ, ḍ, ṭ, ẓ) : une autre lettre arabe que h, s, d, t, z. La marque ʿ est la lettre ʿayn.`}</p>`}` : ''}
         ${sw('tr', T`Traduction`, prefs.flow === 'livre' ? T`Le sens du verset récité, sous la page` : T`Le sens du verset sous le texte`)}
         ${sw('follow', T`Suivre la récitation`, T`Le verset récité est mis en avant`)}
       </div>

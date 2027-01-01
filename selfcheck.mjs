@@ -109,11 +109,21 @@ assert.deepEqual([m1[10], m1[11], m2[15], m3[1], m4[10]], [18, 'bism', 4, 'bism'
 console.log('ok : lignes du Mushaf');
 
 // TV anciennes (Chrome 85) : une fois traduit, le style ne contient plus rien que leur moteur ignore.
+// Phonétique précise : liaisons, assimilations, arrêts, mots en « wa » et écritures rares.
+const { phonetique } = await import('./phonetique.js');
+for (const [ar, ph] of [
+  ['بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ', 'bismillāhir-raḥmānir-raḥīm'], ['إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ', 'iyyāka naʿbudu wa iyyāka nastaʿīn'],
+  ['مَٰلِكِ يَوْمِ ٱلدِّينِ', 'māliki yaumid-dīn'], ['ٱهْدِنَا ٱلصِّرَٰطَ ٱلْمُسْتَقِيمَ', 'ihdinaṣ-ṣirāṭal-mustaqīm'], ['كٓهيعٓصٓ', 'kāf hā yā ʿain ṣād'],
+  ['هُدًۭى مِّن رَّبِّهِمْ', 'hudam mir rabbihim'], ['مَن يَقُولُ', 'may yaqūl'], ['وَٱلَّيْلِ إِذَا يَغْشَىٰ', 'wal-laili idhā yaghshā'], ['وَقُودُهَا ٱلنَّاسُ', 'waqūduhan-nās'],
+  ['لَكُمْ دِينُكُمْ وَلِىَ دِينِ', 'lakum dīnukum wa liya dīn'], ['أَنَا۠', 'anā'], ['ٱللَّهُ ٱلصَّمَدُ', 'allāhuṣ-ṣamad'], ['هُدًۭى لِّلْمُتَّقِينَ', 'hudal lil-muttaqīn']
+]) assert.equal(phonetique(ar), ph);
+console.log('ok : phonétique précise');
+
 const { translate } = await import('./compat.js');
 const vieux = translate(src('./styles.css'));
 const trop = vieux.css.match(/.{0,60}(?:color-mix|oklch|\d[dsl]v[hw]|:has\(|:is\(|:where\(|:focus-visible|[;{\s]inset(?:-\w+)?:|aspect-ratio|overflow(?:-[xy])?: clip|(?:margin|padding)-(?:inline|block)|[;{\s](?:translate|rotate|scale):|@container|@layer|undefined|NaN).{0,40}/g);
 assert.equal(trop, null, 'non traduit pour les TV : ' + (trop || []).slice(0, 5).join('\n'));
 assert.equal(vieux.css.split('{').length, vieux.css.split('}').length);
 assert.ok(vieux.has.length > 1);
-for (const f of ['./app.js', './backup.js', './compat.js', './mushaf.js']) assert.ok(!/Object\.hasOwn\(|\.at\(|\.findLast|structuredClone\(|\.replaceChildren\(|\.toSorted\(|^await /m.test(src(f)), 'fonction trop récente pour les TV : ' + f);
+for (const f of ['./app.js', './backup.js', './compat.js', './mushaf.js', './phonetique.js']) assert.ok(!/Object\.hasOwn\(|\.at\(|\.findLast|structuredClone\(|\.replaceChildren\(|\.toSorted\(|^await /m.test(src(f)), 'fonction trop récente pour les TV : ' + f);
 console.log('ok : style traduit pour les TV anciennes');

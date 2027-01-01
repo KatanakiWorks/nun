@@ -23,7 +23,9 @@
 html.avec-lecture { --bas: calc(var(--tabs) + 58px); }
 
 * { box-sizing: border-box; }
-html { background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--track) transparent; } html, body { margin: 0; color: var(--ink); font-family: 'Bricolage Grotesque', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+/* Lettres de la phonétique absentes de Bricolage Grotesque, dessinées à partir d'elle (licence OFL). */
+@font-face { font-family: 'Nun Phon'; src: url(phon.woff2) format('woff2'); unicode-range: U+1E0D, U+1E25, U+1E63, U+1E6D, U+1E93, U+02BF; }
+html { background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--track) transparent; } html, body { margin: 0; color: var(--ink); font-family: 'Bricolage Grotesque', 'Nun Phon', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 html { overflow-x: clip; }
 body { min-height: 100dvh; overflow-x: clip; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; letter-spacing: inherit; }
